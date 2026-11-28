@@ -13,22 +13,25 @@ is not part of that production baseline and is not included.
 
 ## Upgrade state
 
-The `zvec-0.1.162-r2` packaging revision is being validated to restore the ARM64
-macOS deployment target to 14.5. Both macOS SDKs rebuild with explicit Rust,
-C/C++, Objective-C and assembly deployment targets (Intel remains 14.0).
-Every Mach-O archive member and separately linked consumer is audited before
-publication. Metal source remains embedded and is compiled on the consumer's OS.
-The existing r1 assets and embedded download index remain unchanged until the
-new unified release and public-download checks succeed.
+[zvec-0.1.162-r2](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r2)
+was published on 2026-11-28 with all eight SDK configurations and 19 assets.
+[The release workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46149370152)
+passed every SDK/GPU gate, anonymous asset verification and all eight public
+consumer checks. Consumer commit `c8ebc6d99f84b9c034c5034484a27b089d4d3885`
+imports the byte-identical published `runtime-lock.json`, pinning every archive
+and manifest digest. `auto` downloads a matching SDK; `prebuilt` requires one.
 
-[zvec-0.1.162-r1](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r1)
-is published as one pre-release with all eight SDK configurations. The embedded
-`runtime-lock.json` matches the published index byte for byte and pins every
-archive and manifest digest. `auto` downloads a matching SDK; `prebuilt` requires
-one. Old 0.1.154 archives are not ABI-compatible and must not be reused.
+Both macOS SDKs were rebuilt with explicit Rust, C/C++, Objective-C and assembly
+deployment targets: ARM64 14.5 and Intel 14.0. Every Mach-O archive member and
+separately linked consumer passed the deployment audit. The standard `macos-15`
+runner passed both models on CPU and Metal; execution on macOS 14.5 itself has
+not been tested. Metal source remains embedded and is compiled on the consumer's
+OS. The six other SDKs preserve r1's native payload bytes; existing r1 release
+assets remain unchanged. Old 0.1.154 archives are not ABI-compatible and must not
+be reused.
 Test fixtures remain synthetic metadata, not downloadable production artifacts.
 
-No zg dependency or code is changed. No crates.io package is published.
+No crates.io package is published by this SDK release.
 Dispatch `native-release.yml` to validate all eight SDKs. Publishing requires
 explicit `publish=true` on `codex/upstream-main-sdk-refresh` and all platform/GPU
 gates to pass. Partial Linux-only runs cannot publish.
@@ -67,8 +70,8 @@ Linux x64/ARM64 and Windows x64/ARM64; CPU+Metal on macOS ARM64; CPU+CUDA on
 Linux x64 and Windows x64. Vulkan/custom features retain source-build support.
 Each archive is named `llama-cpp-runtime-<release>-<target>-<cpu|metal|cuda>.tar.gz`,
 with a matching `.manifest.json`. macOS Intel CPU explicitly disables Metal.
-The r1 macOS SDK deployment targets are 15.5 for ARM64 and 14.0 for x64;
-r2 restores ARM64 to 14.5 and retains x64 at 14.0.
+The published r2 macOS SDK deployment targets are 14.5 for ARM64 and 14.0 for
+x64; r1 targeted 15.5 on ARM64. Actual macOS 14.5 execution remains unverified.
 An explicit different `MACOSX_DEPLOYMENT_TARGET` selects a source build in
 `auto` mode and is rejected in `prebuilt` mode.
 

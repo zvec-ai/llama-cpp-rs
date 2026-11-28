@@ -1,46 +1,49 @@
 # SDK validation
 
-## macOS deployment correction — 2026-11-28 (publication pending)
+## macOS deployment correction — 2026-11-28
 
-The r2 candidate at `63470e7fc890265f4a70618305d8930942195356` explicitly
-targets macOS 14.5 on ARM64 and 14.0 on Intel, including CMake's Objective-C
-and assembly compilation. Metal source embedding is fixed to ON. The native
-revision, bindings and safe Rust API are unchanged. Existing r1 release assets
-and the embedded consumer index have not been replaced.
+[zvec-0.1.162-r2](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r2)
+was published as a public pre-release at 2026-11-28 13:44:53 UTC with all 19
+assets. [The complete workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46149370152)
+finished successfully: eight SDK jobs, Linux and Windows GPU jobs, metadata,
+publication, anonymous asset verification and eight public-download consumers.
+Packaging commit: `d1b3b9b1f740e21fd3094e5626e6a59f952df7e5`.
+Consumer pins: `c8ebc6d99f84b9c034c5034484a27b089d4d3885`.
 
-- Local ARM64 source build, exact-archive extraction, independent external
-  consumer linking, and deployment audit passed: all 176 Mach-O objects across
-  eight libraries and the consumer declare macOS 14.5.
-- Both checksum-pinned embedding models passed CPU and Metal inference from
-  that archive, with 25/25 layers offloaded. Cosine similarities were
-  0.9998066001 (EmbeddingGemma) and 0.9999283776 (EmbeddingGemma 2).
-- These local inference tests ran on macOS 26.6.2, not a macOS 14.5 machine.
-  The audit proves the compilation target; execution on 14.5 is not verified.
-- Python tests passed (31); Rust contract tests passed (27, two real-source
-  tests ignored), including r2 ABI validation. Formatting, workflow YAML
-  parsing and whitespace checks passed.
-- [First release attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46145877258):
-  seven SDK jobs passed, including Intel's 14.0 object/consumer audit. ARM64
-  compiled and linked successfully, but the ephemeral host's AMFI code-signing
-  check killed its CPU probe before any output. CUDA GPU and publication gates
-  were therefore skipped. The one-job runner deregistered and was removed.
-- [Hosted Apple GPU attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46147280482):
-  the Metal job did not start because GitHub reported failed account payments
-  or an insufficient spending limit. The redundant remaining jobs were
-  cancelled. No r2 release or crates.io package was published.
-- [Standard macOS 15 attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46147801175):
-  both models passed CPU inference and actual 25/25-layer Metal offload. This
-  establishes that the larger, paid runner is not needed for these checks.
-  The new deployment audit then correctly rejected an AppleDouble metadata
-  sidecar (`lib/._libggml-base.a`) copied from a restored native build cache.
-  Packaging now excludes these sidecars and rejects them in SDK payloads.
-  Native caches are refreshed and restricted to GitHub-hosted runners; the
-  default Metal runner is the standard `macos-15`.
+- Both macOS SDKs were rebuilt with explicit Rust, C/C++, Objective-C and
+  assembly deployment targets: ARM64 14.5 and Intel 14.0. All 176 ARM64 Mach-O
+  objects across eight libraries and the independently linked consumer declare
+  14.5. Intel's object and consumer audit passed at 14.0.
+- The standard hosted `macos-15` runner passed both checksum-pinned models on
+  CPU and Metal with actual GPU offload. CPU/Metal cosine similarities were
+  0.9997479246882375 (EmbeddingGemma) and 0.9999288616805562 (EmbeddingGemma 2).
+  Metal source embedding is fixed to ON. Execution on macOS 14.5 itself has
+  not been tested; the deployment audit verifies the compilation target.
+- The six Linux/Windows SDKs reuse r1's native payload bytes, verified from
+  run `43794911773`; both macOS SDKs were rebuilt. Native revision, bindings
+  and safe Rust API are unchanged, and r1 release assets remain intact.
+- All 19 public assets passed anonymous download verification. All eight
+  public SDK consumers passed cold-cache download, offline reuse, both CPU
+  models and platform audits.
+- The imported consumer index is byte-identical to the CI metadata and public
+  index. Its SHA256 is
+  `7863861c585194a0c8af8605cd21b6751bae4934752e02d7b8a1c497040cd1e9`.
+- Python packaging tests passed (34). Rust contract tests passed (27, two
+  real-source tests ignored), including a repeat after importing the final
+  consumer index. No crates.io package was published.
 
-Local candidate evidence is under `target/macos-baseline-r2/`. Rerun the
-all-platform workflow with the packaging correction, then complete public
-downloads before importing the new consumer index. Do not count the pending
-attempts as successful r2 release verification.
+Earlier attempts did not publish r2:
+
+- The [ephemeral-host attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46145877258)
+  compiled and linked ARM64 successfully, but AMFI killed its CPU probe. The
+  temporary runner was removed. The subsequent
+  [larger hosted-runner attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46147280482)
+  could not start its Metal job because of GitHub billing/spending limits.
+- The [first standard macOS 15 attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46147801175)
+  passed both CPU/Metal models, then rejected an AppleDouble sidecar from a
+  restored cache during deployment audit. The final packaging excludes and
+  rejects these sidecars, disables copy-file metadata, refreshes native caches
+  and saves them only on GitHub-hosted runners. `macos-15` is now the default.
 
 ## Unified release — 2026-11-16
 
