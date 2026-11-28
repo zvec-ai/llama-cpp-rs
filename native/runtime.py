@@ -14,7 +14,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE_VERSION = "0.1.162"
-RELEASE = "zvec-0.1.162-r1"
+RELEASE = "zvec-0.1.162-r2"
+MACOS_DEPLOYMENT_TARGETS = {"aarch64-apple-darwin": "14.5", "x86_64-apple-darwin": "14.0"}
 LINUX_ABI = {"GLIBC": "2.28", "GLIBCXX": "3.4.25", "CXXABI": "1.3.11"}
 SOURCE_LOCK = json.loads((ROOT / "llama-cpp-sys-2/build_support/source-lock.json").read_text(encoding="utf-8"))
 REVISION = SOURCE_LOCK["revision"]
@@ -118,7 +119,7 @@ def cache_entries(path):
     return result
 
 
-def audit_cache(cache, target, fallback=False, variant="cuda", glibc228=False):
+def audit_cache(cache, target, fallback=False, variant="cuda", glibc228=False, macos_baseline=False):
     cuda = "cuda" in sdk_features(target, variant)
     expected = {"CMAKE_BUILD_TYPE": "Release", "GGML_NATIVE": "OFF", "GGML_OPENMP": "OFF",
                 "LLAMA_BUILD_TESTS": "OFF", "LLAMA_BUILD_EXAMPLES": "OFF", "LLAMA_BUILD_TOOLS": "OFF",
@@ -129,6 +130,13 @@ def audit_cache(cache, target, fallback=False, variant="cuda", glibc228=False):
         if "linux" not in target:
             raise RuntimeError("The glibc 2.28 build profile only applies to Linux")
         expected["LLAMA_SUBPROCESS"] = "OFF"
+    if macos_baseline:
+        minimum = MACOS_DEPLOYMENT_TARGETS[target]
+        expected["CMAKE_OSX_DEPLOYMENT_TARGET"] = minimum
+        if variant == "metal":
+            expected["GGML_METAL_EMBED_LIBRARY"] = "ON"
+        if lock_cmake(cache).get("MACOSX_DEPLOYMENT_TARGET") != minimum:
+            raise RuntimeError(f"Build contract mismatch: macOS compiler deployment target must be {minimum}")
     if cuda:
         expected.update(GGML_BACKEND_DL="ON", GGML_CUDA="ON", GGML_CUDA_NCCL="OFF",
                         CMAKE_CUDA_ARCHITECTURES=ARCH12 if fallback else ARCH13)
@@ -233,8 +241,15 @@ def primary(target, output, target_dir, variant):
         if "release 13.1," not in nvcc:
             raise RuntimeError("Primary plugin requires CUDA 13.1")
         env["CMAKE_CUDA_ARCHITECTURES"] = ARCH13
-    if target == "x86_64-apple-darwin":
-        env["MACOSX_DEPLOYMENT_TARGET"] = "14.0"
+    if target in MACOS_DEPLOYMENT_TARGETS:
+        # Pin both cc-rs/Rust and all CMake languages (including Objective-C and
+        # the Metal source's assembly wrapper), independent of the runner SDK.
+        env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_DEPLOYMENT_TARGETS[target]
+        env["CMAKE_OSX_DEPLOYMENT_TARGET"] = MACOS_DEPLOYMENT_TARGETS[target]
+        if variant == "metal":
+            # Compile the embedded Metal source on the consumer's OS. The
+            # alternative precompiled metallib has its own deployment options.
+            env["GGML_METAL_EMBED_LIBRARY"] = "ON"
     if target == "aarch64-pc-windows-msvc":
         # The pinned ggml ARM backend rejects MSVC cl.exe; retain MSVC SDK/CRT.
         env.update(CC="clang-cl", CXX="clang-cl", CMAKE_GENERATOR="Ninja")
@@ -243,7 +258,7 @@ def primary(target, output, target_dir, variant):
     source_root = source_from_build(out)
     write_json(target_dir / "source-root.json", {"revision": REVISION, "path": str(source_root)})
     cache = audit_cache(cache_entries(out / "build/CMakeCache.txt"), target, variant=variant,
-                        glibc228="linux" in target)
+                        glibc228="linux" in target, macos_baseline=target in MACOS_DEPLOYMENT_TARGETS)
     # Cargo reports exactly this build's OUT_DIR. Never select by newest glob.
     libraries = []
     for line in (out.parent / "output").read_text(encoding="utf-8").splitlines():
@@ -339,7 +354,7 @@ def verify(output, allow_legacy=False):
     if (manifest.get("schema") != 2 or manifest.get("bindings_sha256") != bindings_sha256()
             or manifest.get("crate_version") != CRATE_VERSION
             or manifest["llama_cpp_revision"] != REVISION
-            or manifest["release"] not in ((RELEASE, "zvec-0.1.162-cpu-r1") if allow_legacy else (RELEASE,))):
+            or manifest["release"] not in ((RELEASE, "zvec-0.1.162-r1", "zvec-0.1.162-cpu-r1") if allow_legacy else (RELEASE,))):
         raise RuntimeError("Wrong release/ABI")
     variant = sdk_variant(manifest["features"])
     if not allow_legacy and manifest.get("variant") != variant:
@@ -349,7 +364,8 @@ def verify(output, allow_legacy=False):
     if manifest["linkage"] != ("dynamic" if variant == "cuda" else "static"):
         raise RuntimeError("Wrong SDK linkage")
     audit_cache(manifest["primary_cmake"], manifest["target"], variant=variant,
-                glibc228="linux" in manifest["target"])
+                glibc228="linux" in manifest["target"],
+                macos_baseline=not allow_legacy and manifest["target"] in MACOS_DEPLOYMENT_TARGETS)
     for name, expected in manifest["files"].items():
         path = output / name
         # Ubuntu 20.04 supplies Python 3.8 (before Path.is_relative_to).
@@ -391,6 +407,8 @@ def external(output, target_dir, lock=None):
                LLAMA_CPP_RUNTIME_MANIFEST_SHA256=digest(output / "manifest.json"),
                LIBCLANG_PATH="/external-mode-must-not-use-libclang", CXX="/external-mode-must-not-compile-cpp",
                CUDA_PATH="/external-mode-must-not-need-cuda-toolkit")
+    if manifest["target"] in MACOS_DEPLOYMENT_TARGETS:
+        env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_DEPLOYMENT_TARGETS[manifest["target"]]
     if lock is not None:
         # CI installs the prepared, pinned index before this call. An empty
         # SDK cache exercises the Rust downloader against the public release.

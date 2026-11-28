@@ -13,6 +13,14 @@ is not part of that production baseline and is not included.
 
 ## Upgrade state
 
+The `zvec-0.1.162-r2` packaging revision is being validated to restore the ARM64
+macOS deployment target to 14.5. Both macOS SDKs rebuild with explicit Rust,
+C/C++, Objective-C and assembly deployment targets (Intel remains 14.0).
+Every Mach-O archive member and separately linked consumer is audited before
+publication. Metal source remains embedded and is compiled on the consumer's OS.
+The existing r1 assets and embedded download index remain unchanged until the
+new unified release and public-download checks succeed.
+
 [zvec-0.1.162-r1](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r1)
 is published as one pre-release with all eight SDK configurations. The embedded
 `runtime-lock.json` matches the published index byte for byte and pins every
@@ -59,7 +67,8 @@ Linux x64/ARM64 and Windows x64/ARM64; CPU+Metal on macOS ARM64; CPU+CUDA on
 Linux x64 and Windows x64. Vulkan/custom features retain source-build support.
 Each archive is named `llama-cpp-runtime-<release>-<target>-<cpu|metal|cuda>.tar.gz`,
 with a matching `.manifest.json`. macOS Intel CPU explicitly disables Metal.
-The published macOS SDK deployment targets are 15.5 for ARM64 and 14.0 for x64.
+The r1 macOS SDK deployment targets are 15.5 for ARM64 and 14.0 for x64;
+r2 restores ARM64 to 14.5 and retains x64 at 14.0.
 An explicit different `MACOSX_DEPLOYMENT_TARGET` selects a source build in
 `auto` mode and is rejected in `prebuilt` mode.
 
@@ -117,8 +126,9 @@ Optional `reuse_runs` accepts successful native workflow run IDs. Repackaging
 verifies the GitHub artifact digest, ABI, configuration and every payload hash;
 `source_commit` remains the original native build, while `packaging_commit` and
 `provenance` record the repack. Final archives still undergo all validation gates.
-macOS Intel always rebuilds, because the earlier default SDK implicitly enabled
-Metal despite advertising only the common Cargo feature.
+Both macOS SDKs always rebuild so deployment-target fixes cannot reuse objects
+compiled for a newer OS. Other SDKs may retain their unchanged native payloads;
+successive repacks preserve the complete provenance chain.
 
 Metal acceptance requires an Apple GPU. `metal_runner` defaults to the hosted
 `macos-15-xlarge` label; a repository-scoped ephemeral runner label may be used

@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "release": "zvec-0.1.162-r1",
+  "release": "zvec-0.1.162-r2",
   "targets": {
     "aarch64-apple-darwin": {
       "metal": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-aarch64-apple-darwin-metal.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-aarch64-apple-darwin-metal.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -16,7 +16,7 @@
           "CMAKE_BUILD_TYPE": "Release",
           "CMAKE_CXX_FLAGS": " -ffunction-sections -fdata-sections -fPIC --target=arm64-apple-macosx -mmacosx-version-min=14.5 -w",
           "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
-          "CMAKE_OSX_DEPLOYMENT_TARGET": "",
+          "CMAKE_OSX_DEPLOYMENT_TARGET": "14.5",
           "GGML_BACKEND_DL": "OFF",
           "GGML_CPU": "ON",
           "GGML_CPU_ALL_VARIANTS": "OFF",
@@ -25,6 +25,7 @@
           "GGML_CUDA_NCCL": "ON",
           "GGML_HIP": "OFF",
           "GGML_METAL": "ON",
+          "GGML_METAL_EMBED_LIBRARY": "ON",
           "GGML_NATIVE": "OFF",
           "GGML_OPENCL": "OFF",
           "GGML_OPENMP": "OFF",
@@ -43,7 +44,7 @@
     },
     "x86_64-apple-darwin": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-apple-darwin-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-apple-darwin-cpu.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -82,7 +83,7 @@
     "aarch64-unknown-linux-gnu": {
       "cpu": {
         "source_commit": "88b42171648683e8b99ed5a72e0ee96936d35887",
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-aarch64-unknown-linux-gnu-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-aarch64-unknown-linux-gnu-cpu.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -119,7 +120,7 @@
     "x86_64-unknown-linux-gnu": {
       "cuda": {
         "source_commit": "88b42171648683e8b99ed5a72e0ee96936d35887",
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-unknown-linux-gnu-cuda.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-unknown-linux-gnu-cuda.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -158,7 +159,7 @@
       },
       "cpu": {
         "source_commit": "88b42171648683e8b99ed5a72e0ee96936d35887",
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-unknown-linux-gnu-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-unknown-linux-gnu-cpu.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -194,7 +195,7 @@
     },
     "x86_64-pc-windows-msvc": {
       "cuda": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-pc-windows-msvc-cuda.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-pc-windows-msvc-cuda.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -232,7 +233,7 @@
         }
       },
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-pc-windows-msvc-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-pc-windows-msvc-cpu.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [
@@ -268,7 +269,7 @@
     },
     "aarch64-pc-windows-msvc": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-aarch64-pc-windows-msvc-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-aarch64-pc-windows-msvc-cpu.tar.gz",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "features": [

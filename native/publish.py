@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 from fetch import extract
-from runtime import RELEASE, TARGETS, digest, verify, lock_cmake, asset_stem, write_json
+from runtime import RELEASE, TARGETS, MACOS_DEPLOYMENT_TARGETS, digest, verify, lock_cmake, asset_stem, write_json
 from e2e import MODELS
 
 REPO = "zvec-ai/llama-cpp-rs"
@@ -21,6 +21,16 @@ def verify_evidence(root, target, variant, manifest_sha):
         raise RuntimeError(f"Missing platform audit: {target}/{variant}")
     if "linux" in target and not (platform / "linux-abi.json").is_file():
         raise RuntimeError("Missing Linux ABI audit")
+    if target in MACOS_DEPLOYMENT_TARGETS:
+        audit_path = platform / "macos-deployment.json"
+        if not audit_path.is_file():
+            raise RuntimeError("Missing macOS deployment audit")
+        audit = json.loads(audit_path.read_text())
+        if (audit.get("target") != target or audit.get("manifest_sha256") != manifest_sha
+                or audit.get("maximum_deployment_target") != MACOS_DEPLOYMENT_TARGETS[target]
+                or not audit.get("files", {}).get("probe/native-smoke")
+                or not any(name.startswith("lib/") for name in audit.get("files", {}))):
+            raise RuntimeError("Invalid exact-archive macOS deployment audit")
     records = [json.loads(path.read_text()) for path in platform.rglob("result.json")]
     if variant == "cuda":
         gpu = root / ("gpu-evidence-windows" if "windows" in target else "gpu-evidence-linux")

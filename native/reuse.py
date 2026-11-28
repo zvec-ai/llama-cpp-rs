@@ -19,20 +19,24 @@ def api(path):
     return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}/{path}"], text=True))
 
 
-def repack(archive, output, target, variant, source_commit, provenance, packaging_commit):
+def repack(archive, output, target, variant, artifact_commit, provenance, packaging_commit):
     if output.exists():
         raise RuntimeError("Refusing to overwrite an existing bundle")
     extract(archive, output)
     manifest = verify(output, allow_legacy=True)
     if (manifest["target"] != target or manifest["features"] != sdk_features(target, variant)
-            or manifest["source_commit"] != source_commit):
+            or manifest.get("packaging_commit", manifest["source_commit"]) != artifact_commit):
         raise RuntimeError("Reused SDK does not match its source run, target or features")
     original_files = manifest["files"].copy()
     original_manifest_sha = digest(output / "manifest.json")
+    previous_provenance = manifest.get("provenance")
+    provenance = {**provenance, "artifact_commit": artifact_commit,
+                  "archive_sha256": digest(archive), "manifest_sha256": original_manifest_sha,
+                  "original_release": manifest["release"]}
+    if previous_provenance is not None:
+        provenance["previous"] = previous_provenance
     manifest.update(release=RELEASE, variant=variant, packaging_commit=packaging_commit,
-                    provenance={**provenance, "archive_sha256": digest(archive),
-                                "manifest_sha256": original_manifest_sha,
-                                "original_release": manifest["release"]})
+                    provenance=provenance)
     write_json(output / "manifest.json", manifest)
     verified = verify(output)
     if verified["files"] != original_files:

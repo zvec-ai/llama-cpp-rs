@@ -35,12 +35,8 @@ fn valid_bundle_and_corruption() {
 }
 
 #[test]
-fn r1_and_cpu_releases_keep_strict_release_abi_and_checksum_validation() {
-    for release in [
-        "zvec-0.1.162-r1",
-        "zvec-0.1.162-cpu-r1",
-        "zvec-0.1.162-cpu-r1",
-    ] {
+fn sdk_revisions_keep_strict_abi_and_checksum_validation() {
+    for release in ["zvec-0.1.162-r1", "zvec-0.1.162-r2", "zvec-0.1.162-cpu-r1"] {
         let (temp, mut manifest, features) = fixture();
         manifest["release"] = json!(release);
         save(temp.path(), &manifest);
