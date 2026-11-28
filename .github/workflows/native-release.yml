@@ -10,7 +10,7 @@ on:
       metal_runner:
         description: Runner label with an Apple GPU (may be an ephemeral self-hosted runner)
         type: string
-        default: macos-15-xlarge
+        default: macos-15
       publish:
         description: Publish one unified pre-release after every validation gate
         type: boolean
@@ -34,6 +34,8 @@ jobs:
     env:
       DOCKER_BUILDKIT: '1'
       REUSE_RUNS: ${{ inputs.reuse_runs }}
+      # BSD tar must not create AppleDouble sidecars from host extended attributes.
+      COPYFILE_DISABLE: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -41,7 +43,7 @@ jobs:
           ${{ fromJSON(inputs.linux_only && '[{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true}]' ||
           '[{"target":"aarch64-apple-darwin","variant":"metal","runner":"macos-15","reuse":false},{"target":"x86_64-apple-darwin","variant":"cpu","runner":"macos-15-intel","reuse":false},{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cpu","runner":"windows-2022","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cuda","runner":"windows-2022","reuse":true},{"target":"aarch64-pc-windows-msvc","variant":"cpu","runner":"windows-11-vs2026-arm","reuse":true}]') }}
     name: SDK ${{ matrix.target }} / ${{ matrix.variant }}
-    runs-on: ${{ matrix.variant == 'metal' && (inputs.metal_runner || 'macos-15-xlarge') || matrix.runner }}
+    runs-on: ${{ matrix.variant == 'metal' && (inputs.metal_runner || 'macos-15') || matrix.runner }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v6
@@ -129,14 +131,14 @@ jobs:
           with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as output:
               output.write('\n'.join(paths) + '\n')
       - uses: actions/cache/restore@v5
-        if: ${{ !(inputs.reuse_runs && matrix.reuse) }}
+        if: ${{ runner.environment == 'github-hosted' && !(inputs.reuse_runs && matrix.reuse) }}
         id: native-cache
         with:
           path: |
             ~/.cargo/registry/
             target/native-build/
-          key: native-v5-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh') }}-${{ github.sha }}
-          restore-keys: native-v5-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh') }}-
+          key: native-v6-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh') }}-${{ github.sha }}
+          restore-keys: native-v6-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh') }}-
       - name: Test packaging contract
         run: python -m unittest discover -s native -p 'test_*.py' -v
       - name: Test SDK selection, ABI checks, and cache failures
@@ -206,7 +208,7 @@ jobs:
         if: runner.os == 'Windows' && matrix.variant == 'cuda' && !(inputs.reuse_runs && matrix.reuse)
         run: python native/runtime.py fallback --cuda-root "$env:CUDA_PATH"
       - uses: actions/cache/save@v5
-        if: always() && steps.native-cache.outputs.cache-primary-key != '' && steps.native-cache.outputs.cache-hit != 'true' && !(inputs.reuse_runs && matrix.reuse)
+        if: always() && runner.environment == 'github-hosted' && steps.native-cache.outputs.cache-primary-key != '' && steps.native-cache.outputs.cache-hit != 'true' && !(inputs.reuse_runs && matrix.reuse)
         with:
           path: |
             ~/.cargo/registry/

@@ -130,10 +130,13 @@ Both macOS SDKs always rebuild so deployment-target fixes cannot reuse objects
 compiled for a newer OS. Other SDKs may retain their unchanged native payloads;
 successive repacks preserve the complete provenance chain.
 
-Metal acceptance requires an Apple GPU. `metal_runner` defaults to the hosted
-`macos-15-xlarge` label; a repository-scoped ephemeral runner label may be used
-when hosted GPU capacity/billing is unavailable. Such runners need Python 3.12,
+Metal acceptance requires actual GPU offload. `metal_runner` defaults to the
+standard hosted `macos-15` label, which passed both models on CPU and Metal.
+A repository-scoped ephemeral Apple GPU runner label may also be used.
+Such runners need Python 3.12,
 Git, Rust, Node and the macOS linker preinstalled, and execute the same checks.
+Native build/Cargo registry caches are saved only on GitHub-hosted runners,
+so a local runner never uploads its user-wide Cargo registry or host paths.
 
 For later upstream refreshes, start at an explicitly recorded upstream SHA,
 retain its bindings and safe API, replay the small build integrations, update

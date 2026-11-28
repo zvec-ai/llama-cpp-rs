@@ -28,9 +28,17 @@ and the embedded consumer index have not been replaced.
   the Metal job did not start because GitHub reported failed account payments
   or an insufficient spending limit. The redundant remaining jobs were
   cancelled. No r2 release or crates.io package was published.
+- [Standard macOS 15 attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46147801175):
+  both models passed CPU inference and actual 25/25-layer Metal offload. This
+  establishes that the larger, paid runner is not needed for these checks.
+  The new deployment audit then correctly rejected an AppleDouble metadata
+  sidecar (`lib/._libggml-base.a`) copied from a restored native build cache.
+  Packaging now excludes these sidecars and rejects them in SDK payloads.
+  Native caches are refreshed and restricted to GitHub-hosted runners; the
+  default Metal runner is the standard `macos-15`.
 
-Local candidate evidence is under `target/macos-baseline-r2/`. Resume the
-all-platform workflow with an available Apple GPU runner, then complete public
+Local candidate evidence is under `target/macos-baseline-r2/`. Rerun the
+all-platform workflow with the packaging correction, then complete public
 downloads before importing the new consumer index. Do not count the pending
 attempts as successful r2 release verification.
 

@@ -173,6 +173,20 @@ def copy_file(source, destination):
         shutil.copy2(source, destination)
 
 
+def collect_libraries(out, output):
+    for directory in [out, out / "lib", out / "lib64", out / "bin", out / "backends",
+                      out / "build/common", out / "build/common/Release", out / "build/bin", out / "build/bin/Release"]:
+        if directory.is_dir():
+            for path in sorted(directory.iterdir()):
+                # macOS archive/cache extraction may restore AppleDouble sidecars
+                # beside a library. Their suffix matches, but they are not code.
+                if (not path.name.startswith("._") and path.is_file()
+                        and re.search(r"\.(?:a|lib|dll|dylib|so(?:\.\d+)*)$", path.name)):
+                    destination = output / "lib" / path.name
+                    if not destination.exists():
+                        copy_file(path, destination)
+
+
 def recover_incomplete_cmake(target_dir, target):
     # Upstream skips configuration whenever CMakeCache.txt exists, even when
     # a previous configure failed before generating the install project.
@@ -267,14 +281,7 @@ def primary(target, output, target_dir, variant):
             if value not in libraries:
                 libraries.append(value)
     output.mkdir(parents=True)
-    for directory in [out, out / "lib", out / "lib64", out / "bin", out / "backends",
-                      out / "build/common", out / "build/common/Release", out / "build/bin", out / "build/bin/Release"]:
-        if directory.is_dir():
-            for path in sorted(directory.iterdir()):
-                if path.is_file() and re.search(r"\.(?:a|lib|dll|dylib|so(?:\.\d+)*)$", path.name):
-                    destination = output / "lib" / path.name
-                    if not destination.exists():
-                        copy_file(path, destination)
+    collect_libraries(out, output)
     if "cuda" in features and "linux" in target:
         for path in sorted((output / "lib").glob("*.so*")):
             run(["patchelf", "--set-rpath", "$ORIGIN", path])
@@ -366,6 +373,9 @@ def verify(output, allow_legacy=False):
     audit_cache(manifest["primary_cmake"], manifest["target"], variant=variant,
                 glibc228="linux" in manifest["target"],
                 macos_baseline=not allow_legacy and manifest["target"] in MACOS_DEPLOYMENT_TARGETS)
+    for path in output.rglob("*"):
+        if path.name.startswith("._"):
+            raise RuntimeError(f"AppleDouble metadata is not an SDK payload: {path.relative_to(output).as_posix()}")
     for name, expected in manifest["files"].items():
         path = output / name
         # Ubuntu 20.04 supplies Python 3.8 (before Path.is_relative_to).
