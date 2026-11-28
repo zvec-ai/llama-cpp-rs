@@ -1,5 +1,39 @@
 # SDK validation
 
+## macOS deployment correction — 2026-11-28 (publication pending)
+
+The r2 candidate at `63470e7fc890265f4a70618305d8930942195356` explicitly
+targets macOS 14.5 on ARM64 and 14.0 on Intel, including CMake's Objective-C
+and assembly compilation. Metal source embedding is fixed to ON. The native
+revision, bindings and safe Rust API are unchanged. Existing r1 release assets
+and the embedded consumer index have not been replaced.
+
+- Local ARM64 source build, exact-archive extraction, independent external
+  consumer linking, and deployment audit passed: all 176 Mach-O objects across
+  eight libraries and the consumer declare macOS 14.5.
+- Both checksum-pinned embedding models passed CPU and Metal inference from
+  that archive, with 25/25 layers offloaded. Cosine similarities were
+  0.9998066001 (EmbeddingGemma) and 0.9999283776 (EmbeddingGemma 2).
+- These local inference tests ran on macOS 26.6.2, not a macOS 14.5 machine.
+  The audit proves the compilation target; execution on 14.5 is not verified.
+- Python tests passed (31); Rust contract tests passed (27, two real-source
+  tests ignored), including r2 ABI validation. Formatting, workflow YAML
+  parsing and whitespace checks passed.
+- [First release attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46145877258):
+  seven SDK jobs passed, including Intel's 14.0 object/consumer audit. ARM64
+  compiled and linked successfully, but the ephemeral host's AMFI code-signing
+  check killed its CPU probe before any output. CUDA GPU and publication gates
+  were therefore skipped. The one-job runner deregistered and was removed.
+- [Hosted Apple GPU attempt](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46147280482):
+  the Metal job did not start because GitHub reported failed account payments
+  or an insufficient spending limit. The redundant remaining jobs were
+  cancelled. No r2 release or crates.io package was published.
+
+Local candidate evidence is under `target/macos-baseline-r2/`. Resume the
+all-platform workflow with an available Apple GPU runner, then complete public
+downloads before importing the new consumer index. Do not count the pending
+attempts as successful r2 release verification.
+
 ## Unified release — 2026-11-16
 
 [zvec-0.1.162-r1](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r1)
