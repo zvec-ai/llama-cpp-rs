@@ -1,17 +1,17 @@
 {
-  "packaging_commit": "a88ee9e02af6a0e7707e388beb9b54141f960de7",
-  "release": "zvec-0.1.162-r1",
+  "packaging_commit": "d1b3b9b1f740e21fd3094e5626e6a59f952df7e5",
+  "release": "zvec-0.1.162-r2",
   "schema": 2,
   "targets": {
     "aarch64-apple-darwin": {
       "metal": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-aarch64-apple-darwin-metal.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-aarch64-apple-darwin-metal.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "OFF",
           "CMAKE_BUILD_TYPE": "Release",
-          "CMAKE_CXX_FLAGS": " -ffunction-sections -fdata-sections -fPIC --target=arm64-apple-macosx -mmacosx-version-min=15.5 -w",
+          "CMAKE_CXX_FLAGS": " -ffunction-sections -fdata-sections -fPIC --target=arm64-apple-macosx -mmacosx-version-min=14.5 -w",
           "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
-          "CMAKE_OSX_DEPLOYMENT_TARGET": "",
+          "CMAKE_OSX_DEPLOYMENT_TARGET": "14.5",
           "GGML_ACCELERATE": "ON",
           "GGML_ALL_WARNINGS_3RD_PARTY": "OFF",
           "GGML_AMX_BF16": "OFF",
@@ -164,20 +164,20 @@
           "LLAMA_USE_PREBUILT_UI": "ON",
           "LLAMA_USE_SYSTEM_GGML": "OFF",
           "LLAMA_WASM_MEM64": "ON",
-          "MACOSX_DEPLOYMENT_TARGET": "15.5"
+          "MACOSX_DEPLOYMENT_TARGET": "14.5"
         },
         "features": [
           "common",
           "metal"
         ],
-        "manifest_sha256": "938233d57e1589b80189ac8afa1e109edcedd1ce6ddd687e7992db97147ce5d5",
-        "sha256": "bc6793a091eed10a1219c703c99bc99f759a6f15efadb41cd688facaa83130e3",
-        "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
+        "manifest_sha256": "8d0b8bd93eba7eea8a820d5178f3f71e0f07c0adc45b597d11161c41fb0c705b",
+        "sha256": "6b4efd848110631c4b3dfb0e4bbf348d1ca522b04aac7e6de2abef96572a36e2",
+        "source_commit": "d1b3b9b1f740e21fd3094e5626e6a59f952df7e5"
       }
     },
     "aarch64-pc-windows-msvc": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-aarch64-pc-windows-msvc-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-aarch64-pc-windows-msvc-cpu.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "OFF",
           "CMAKE_BUILD_TYPE": "Release",
@@ -334,14 +334,14 @@
         "features": [
           "common"
         ],
-        "manifest_sha256": "62cc7a86e3a32a7905f9a7e5a5cc14aacedad52890c1a3119c2958dcf4a636e1",
-        "sha256": "809986a0115be52cfd3bc0697d9790a0837c6405abb91ea3cd29ffc1b990658f",
+        "manifest_sha256": "2e4bb2140dae0ff738ae54bc926b3354cb86770ba6a334d4d566a97b59c4bc18",
+        "sha256": "b486908053046a47802eb9d96793d7835e9adf7402cb019b7cb7824e474b5dde",
         "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
       }
     },
     "aarch64-unknown-linux-gnu": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-aarch64-unknown-linux-gnu-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-aarch64-unknown-linux-gnu-cpu.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "OFF",
           "CMAKE_BUILD_TYPE": "Release",
@@ -503,14 +503,14 @@
         "features": [
           "common"
         ],
-        "manifest_sha256": "26d4b0e57594358450070e6127c8be7e71d89e982033c5eb238583c7cdd36305",
-        "sha256": "f42559bd25fd19d26762a26bb0810f1c1a5875a241b5b147265000368723b67e",
+        "manifest_sha256": "423cfa42762830dfebbe7cd05c5e03bdd93c71b8f91c3806e1c4c9ff79afa0bc",
+        "sha256": "cfa903cf06282593bd3382137f690622060b530b08f2b75f26b1d60531b2fcef",
         "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
       }
     },
     "x86_64-apple-darwin": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-apple-darwin-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-apple-darwin-cpu.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "OFF",
           "CMAKE_BUILD_TYPE": "Release",
@@ -673,14 +673,14 @@
         "features": [
           "common"
         ],
-        "manifest_sha256": "2f9f26826ef3a09d2594ee41b0a11d91e848fd65d264d20f1db6baa267b58695",
-        "sha256": "db4db9351f7cfea0494effbdf8ed3aa9311fd88176e60ca00c1bc3aecd4c675c",
-        "source_commit": "a88ee9e02af6a0e7707e388beb9b54141f960de7"
+        "manifest_sha256": "e82dadf07da352d8ee2aadfefe36b66fcb8516b9a5c8758381f80857580d41d7",
+        "sha256": "0cfccf351cdf0c3a42289cd956f4ecc31ba133429c0e970d022baa102537f55f",
+        "source_commit": "d1b3b9b1f740e21fd3094e5626e6a59f952df7e5"
       }
     },
     "x86_64-pc-windows-msvc": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-pc-windows-msvc-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-pc-windows-msvc-cpu.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "OFF",
           "CMAKE_BUILD_TYPE": "Release",
@@ -836,12 +836,12 @@
         "features": [
           "common"
         ],
-        "manifest_sha256": "1b7c95a729561a450bf296e47d850e1c502447833a4f3c8ebb435c0ae83172ce",
-        "sha256": "51fce7f186abc39237be301b90629bf651c0f11f62a4235b5af35666ee31d5bb",
+        "manifest_sha256": "4f9a11999bdfb7eb7273be7789d913827be3d52bff4132d42159393865862cce",
+        "sha256": "9cdc0fa70c279278df021a3298f995cd1afe5ec8775f3c34f98590ca2c5b8559",
         "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
       },
       "cuda": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-pc-windows-msvc-cuda.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-pc-windows-msvc-cuda.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "ON",
           "CMAKE_BUILD_TYPE": "Release",
@@ -1001,14 +1001,14 @@
           "dynamic-backends",
           "dynamic-link"
         ],
-        "manifest_sha256": "73cffdfc143bc0c57d0012e640cd1077625ab9a150debad84955adb98e871c55",
-        "sha256": "4e7096f295a085f140ba8286f7748e79b94a0c52a83737e7fb6305be4d3d7ebe",
+        "manifest_sha256": "79d083ce6ae28b98bad0faa30cdae2a6ba9a26b6625c68be03a9b4c34663d798",
+        "sha256": "8303b3b00ef0c61a82746d5f138799c4e2610d6200af353edc3a683bc34892e6",
         "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
       }
     },
     "x86_64-unknown-linux-gnu": {
       "cpu": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-unknown-linux-gnu-cpu.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-unknown-linux-gnu-cpu.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "OFF",
           "CMAKE_BUILD_TYPE": "Release",
@@ -1169,12 +1169,12 @@
         "features": [
           "common"
         ],
-        "manifest_sha256": "32616c8049e69c944feeaf935527faa58073bc4004258a0d50652014a5846bc9",
-        "sha256": "b2b31375924d42dfd43035a4cff5969a890c495cfd88039703efdca265266725",
+        "manifest_sha256": "5eaeb4cc43f81c75c03a556b4e6a431715ade6f364e7f09387a655a210d17cb2",
+        "sha256": "71319b78a7fb393d11c8a56c2fe229590c9a325b0b5fdb24414feb525210a6e3",
         "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
       },
       "cuda": {
-        "archive": "llama-cpp-runtime-zvec-0.1.162-r1-x86_64-unknown-linux-gnu-cuda.tar.gz",
+        "archive": "llama-cpp-runtime-zvec-0.1.162-r2-x86_64-unknown-linux-gnu-cuda.tar.gz",
         "cmake": {
           "BUILD_SHARED_LIBS": "ON",
           "CMAKE_BUILD_TYPE": "Release",
@@ -1339,8 +1339,8 @@
           "dynamic-backends",
           "dynamic-link"
         ],
-        "manifest_sha256": "31694d2c9072cf0eabac24a3571bbc7878651075e68d5e626bc1c5bcfb7bfbeb",
-        "sha256": "cce6f52e74c8a0ebb781fe8e8c6aecc34463b0c101809ff01a654849cd5f810c",
+        "manifest_sha256": "68b1e8c0d34d56f3a7435a2f785cc4c2a1306ca356b7d7aec1d616e6c9dacb61",
+        "sha256": "08b8b5832aa09c2af129492bf4e0ae6012f86aeb2b1e5b39e9147d4c34ed033b",
         "source_commit": "af2a2ecac4afb30edf26953945721dda1db8ec20"
       }
     }
