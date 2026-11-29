@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 from fetch import extract
-from runtime import RELEASE, ROOT, digest, sdk_features, verify, write_json
+from runtime import RELEASE, ROOT, digest, sdk_features, verify, verify_source_identity, write_json
 
 REPO = "zvec-ai/llama-cpp-rs"
 
@@ -27,6 +27,9 @@ def repack(archive, output, target, variant, artifact_commit, provenance, packag
     if (manifest["target"] != target or manifest["features"] != sdk_features(target, variant)
             or manifest.get("packaging_commit", manifest["source_commit"]) != artifact_commit):
         raise RuntimeError("Reused SDK does not match its source run, target or features")
+    # Older Windows binaries cannot acquire the UTF-8 fix through repackaging.
+    # Non-Windows payloads retain their original source and build provenance.
+    verify_source_identity(manifest, target)
     original_files = manifest["files"].copy()
     original_manifest_sha = digest(output / "manifest.json")
     previous_provenance = manifest.get("provenance")

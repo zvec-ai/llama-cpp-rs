@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from fetch import extract
 from runtime import bindings_sha256, lock_cmake, CRATE_VERSION, ARCH12, ARCH13, TARGETS, audit_cache, digest, verify, RELEASE, REVISION, recover_incomplete_cmake, verify_source, source_from_build
-from runtime import ROOT, primary, sdk_features, sdk_variant, asset_stem, package, seal, write_json, main, LINUX_ABI, MACOS_DEPLOYMENT_TARGETS
+from runtime import ROOT, primary, sdk_features, sdk_variant, asset_stem, package, seal, write_json, main, LINUX_ABI, MACOS_DEPLOYMENT_TARGETS, source_identity
 from publish import prepare, publish
 from reuse import repack
 from e2e import MODELS
@@ -96,7 +96,7 @@ class ContractTests(unittest.TestCase):
             (lib / "libllama.a").write_bytes(b"static fixture")
         manifest = {"schema": 2, "bindings_sha256": bindings_sha256(), "crate_version": CRATE_VERSION,
             "release": RELEASE, "variant": variant, "llama_cpp_revision": REVISION, "target": target,
-            "features": entry["features"], "source_commit": "1" * 40,
+            "features": entry["features"], "source_commit": "1" * 40, **source_identity(target),
             "linkage": "dynamic" if variant == "cuda" else "static", "primary_cmake": entry["cmake"]}
         if "linux" in target:
             manifest["linux_abi"] = LINUX_ABI
@@ -117,7 +117,9 @@ class ContractTests(unittest.TestCase):
                 with patch("sys.argv", command), patch("fetch.subprocess.run", side_effect=RuntimeError("download intercepted")) as download:
                     with self.assertRaisesRegex(RuntimeError, "download intercepted"):
                         fetch.main()
-                self.assertTrue(download.call_args.args[0][-1].endswith(f"/{RELEASE}/{asset_stem(target, variant)}.tar.gz"))
+                lock = json.loads((ROOT / "native/contracts/fixtures/runtime-lock.json").read_text())
+                self.assertTrue(download.call_args.args[0][-1].endswith(
+                    f"/{lock['release']}/{lock['targets'][target][variant]['archive']}"))
 
     def test_all_eight_variants_and_no_cuda_tool_probe_for_cpu(self):
         self.assertEqual(sum(map(len, TARGETS.values())), 8)
@@ -170,13 +172,26 @@ class ContractTests(unittest.TestCase):
                             directory = platform if not mode.startswith("cuda") else evidence / ("gpu-evidence-windows" if "windows" in target else "gpu-evidence-linux")
                             output = directory / f"{kind}-{mode}"
                             output.mkdir(parents=True)
-                            write_json(output / "result.json", {"model_kind": kind, "model_sha256": MODELS[kind][1],
-                                "mode": mode, "manifest_sha256": digest(bundle / "manifest.json"), "cpu_dimension": 768, "cosine_similarity": 0.9999})
+                            result = {"model_kind": kind, "model_sha256": MODELS[kind][1],
+                                "mode": mode, "manifest_sha256": digest(bundle / "manifest.json"), "cpu_dimension": 768, "cosine_similarity": 0.9999}
+                            if "windows" in target and variant == "cuda":
+                                result["unicode_cpu_backend"] = {"path": "C:/安装 with spaces/lib/ggml-cpu.dll",
+                                    "dimension": 768, "cosine_similarity": 0.9999}
+                            write_json(output / "result.json", result)
             files, notes = prepare(assets, evidence, "1" * 40, "https://example.test/run")
             self.assertEqual(len(files), 19)
             lock = json.loads((assets / "runtime-lock.json").read_text())
             self.assertEqual(sum(map(len, lock["targets"].values())), 8)
             self.assertEqual(len((assets / "SHA256SUMS").read_text().splitlines()), 18)
+            unicode_evidence = next((evidence / "gpu-evidence-windows").rglob("result.json"))
+            unicode_record = json.loads(unicode_evidence.read_text())
+            for invalid in (None, {"path": "C:/ascii/ggml-cpu.dll", "dimension": 768, "cosine_similarity": 1},
+                            {**unicode_record["unicode_cpu_backend"], "dimension": 1},
+                            {**unicode_record["unicode_cpu_backend"], "cosine_similarity": 0.98}):
+                write_json(unicode_evidence, {**unicode_record, "unicode_cpu_backend": invalid})
+                with self.assertRaisesRegex(RuntimeError, "Windows Unicode CPU backend evidence"):
+                    prepare(assets, evidence, "1" * 40, "fixture")
+            write_json(unicode_evidence, unicode_record)
             macos_audit = next(evidence.rglob("macos-deployment.json"))
             saved_audit = macos_audit.read_text()
             macos_audit.unlink()
@@ -237,15 +252,16 @@ class ContractTests(unittest.TestCase):
             expected = hashlib.sha256(len(encoded).to_bytes(8, "big") + encoded + digest(source / "CMakeLists.txt").encode()).hexdigest()
             out = root / "build/out"
             out.mkdir(parents=True)
-            (out.parent / "output").write_text(f"cargo:source_dir={source}\ncargo:source_revision={REVISION}\n")
+            target = "x86_64-unknown-linux-gnu"
+            (out.parent / "output").write_text(f"cargo:source_dir={source}\ncargo:source_revision={REVISION}\ncargo:source_tree_sha256={expected}\n")
             with patch("runtime.SOURCE_LOCK", {"tree_sha256": expected}):
-                self.assertEqual(source_from_build(out), source)
+                self.assertEqual(source_from_build(out, target), source)
                 (source / "CMakeLists.txt").write_bytes(b"modified")
                 with self.assertRaisesRegex(RuntimeError, "source tree mismatch"):
-                    verify_source(source)
+                    verify_source(source, target)
             (out.parent / "output").write_text("cargo:source_revision=wrong\n")
             with self.assertRaisesRegex(RuntimeError, "locked source"):
-                source_from_build(out)
+                source_from_build(out, target)
 
     def test_only_two_cuda_targets(self):
         self.assertEqual({target for target, features in TARGETS.items() if "cuda" in features},
@@ -253,8 +269,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(ARCH13, "75-real;80-real;86-real;89-real;90-real;90-virtual")
         self.assertEqual(ARCH12, "50-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-real")
         lock = json.loads((ROOT / "native/contracts/fixtures/runtime-lock.json").read_text())
-        self.assertEqual(RELEASE, "zvec-0.1.162-r2")
-        self.assertEqual(lock["release"], RELEASE)
+        self.assertEqual(RELEASE, "zvec-0.1.162-r3")
         for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
             self.assertEqual(lock["targets"][target]["cuda"]["cmake"]["CMAKE_CUDA_ARCHITECTURES"], ARCH13)
 

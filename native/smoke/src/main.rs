@@ -11,21 +11,61 @@ use std::{
     path::PathBuf,
 };
 
+#[cfg(feature = "cuda")]
+fn load_cpu_file(bundle: &std::path::Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let mut paths = std::fs::read_dir(bundle.join("lib"))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    paths.sort();
+    for path in paths {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if !(name.starts_with("ggml-cpu-") && name.ends_with(".dll")) {
+            continue;
+        }
+        let encoded = CString::new(path.to_str().ok_or("non UTF-8 CPU plugin path")?)?;
+        // The native loader rejects unsupported CPU variants before registering
+        // them. Exercise its single-file UTF-8 entry point, not the directory API.
+        let reg = unsafe { llama_cpp_sys_2::ggml_backend_load(encoded.as_ptr()) };
+        if reg.is_null() {
+            continue;
+        }
+        assert_eq!(unsafe { llama_cpp_sys_2::ggml_backend_reg_count() }, 1);
+        assert_eq!(
+            unsafe { CStr::from_ptr(llama_cpp_sys_2::ggml_backend_reg_name(reg)) },
+            c"CPU"
+        );
+        return Ok(path);
+    }
+    Err("No CPU plugin loaded through the single-file UTF-8 API".into())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     if args.len() != 4 {
-        return Err("usage: native-smoke BUNDLE MODEL cpu|cuda13|cuda12|metal".into());
+        return Err("usage: native-smoke BUNDLE MODEL cpu|cpu-file|cuda13|cuda12|metal".into());
     }
     let bundle = PathBuf::from(&args[1]);
     let mode = &args[3];
-    if !["cpu", "cuda13", "cuda12", "metal"].contains(&mode.as_str()) {
+    if !["cpu", "cpu-file", "cuda13", "cuda12", "metal"].contains(&mode.as_str()) {
         return Err("unknown backend".into());
     }
+    let cpu_only = mode == "cpu" || mode == "cpu-file";
+    let cpu_backend_file: Option<PathBuf>;
     #[cfg(feature = "cuda")]
     {
+        cpu_backend_file = if mode == "cpu-file" {
+            Some(load_cpu_file(&bundle)?)
+        } else {
+            None
+        };
         // Match zg's primary-then-fallback loading, but require the requested
         // CUDA generation to actually load for this test.
-        llama_cpp_2::llama_backend::load_backends_from_path(&bundle.join("lib"));
+        if cpu_backend_file.is_none() {
+            llama_cpp_2::llama_backend::load_backends_from_path(&bundle.join("lib"));
+        }
         if mode == "cuda12" {
             let name = if cfg!(windows) {
                 "ggml-cuda.dll"
@@ -44,6 +84,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    #[cfg(not(feature = "cuda"))]
+    {
+        if mode == "cpu-file" {
+            return Err("cpu-file requires a dynamic Windows CUDA SDK".into());
+        }
+        cpu_backend_file = None;
+    }
     let _ = &bundle;
     // Exercise the packaged C++ wrapper as well as core inference. Otherwise
     // an unused static wrapper could hide missing common libraries at link time.
@@ -59,6 +106,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     unsafe { llama_cpp_sys_2::llama_rs_string_free(grammar) };
     assert!(valid_grammar);
     let backend = LlamaBackend::init()?;
+    if cpu_backend_file.is_some() {
+        assert_eq!(unsafe { llama_cpp_sys_2::ggml_backend_reg_count() }, 1);
+    }
     let mut gpu = None;
     for index in 0..unsafe { llama_cpp_sys_2::ggml_backend_dev_count() } {
         let device = unsafe { llama_cpp_sys_2::ggml_backend_dev_get(index) };
@@ -72,7 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let mut params = LlamaModelParams::default().with_n_gpu_layers(0);
-    if mode != "cpu" {
+    if !cpu_only {
         params = params
             .with_n_gpu_layers(1000)
             .with_devices(&[gpu.ok_or("required GPU device not found")?])?;
@@ -86,8 +136,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_n_threads_batch(2)
         .with_embeddings(true)
         .with_pooling_type(LlamaPoolingType::Mean)
-        .with_offload_kqv(mode != "cpu")
-        .with_op_offload(mode != "cpu");
+        .with_offload_kqv(!cpu_only)
+        .with_op_offload(!cpu_only);
     let mut context = model.new_context(&backend, ctx_params)?;
     let tokens = model.vocab().tokenize(
         b"task: search result | query: native runtime compatibility",
@@ -108,7 +158,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(norm > 0.0);
     println!(
         "{}",
-        serde_json::json!({"mode": mode, "dimension": embedding.len(), "norm": norm, "embedding": embedding})
+        serde_json::json!({"mode": mode, "dimension": embedding.len(), "norm": norm,
+                          "embedding": embedding, "cpu_backend_file": cpu_backend_file})
     );
     Ok(())
 }

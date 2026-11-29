@@ -11,7 +11,7 @@ import test_runtime
 
 
 class ReuseRevisionTests(unittest.TestCase):
-    target = "aarch64-pc-windows-msvc"
+    target = "aarch64-unknown-linux-gnu"
     variant = "cpu"
 
     def repacked_fixture(self, root):
@@ -38,28 +38,33 @@ class ReuseRevisionTests(unittest.TestCase):
             self.assertEqual(second["provenance"]["manifest_sha256"], digest(root / "first/manifest.json"))
             self.assertEqual(second["provenance"]["archive_sha256"], digest(archive))
 
-    def test_r1_archive_is_repackaged_without_changing_native_build_or_payload(self):
+    def check_legacy_repack(self, release):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            # Construct the original and repackaged r1 archives using the old
-            # release constant; restore all constants before testing r2 reuse.
-            with patch("runtime.RELEASE", "zvec-0.1.162-r1"), \
-                    patch("reuse.RELEASE", "zvec-0.1.162-r1"), \
-                    patch("test_runtime.RELEASE", "zvec-0.1.162-r1"):
+            # Restore release constants before verifying the current repack; native
+            # payloads and their original build commit must not be rewritten.
+            with patch("runtime.RELEASE", release), \
+                    patch("reuse.RELEASE", release), \
+                    patch("test_runtime.RELEASE", release):
                 original, first, archive = self.repacked_fixture(root)
             with tarfile.open(archive, "r:gz") as packed:
                 self.assertEqual(json.load(packed.extractfile("manifest.json"))["release"],
-                                 "zvec-0.1.162-r1")
-            converted = repack(archive, root / "r2", self.target, self.variant, "2" * 40,
-                               {"run": "https://example.test/r1-run", "artifact_id": 2}, "3" * 40)
+                                 release)
+            converted = repack(archive, root / "r3", self.target, self.variant, "2" * 40,
+                               {"run": "https://example.test/legacy-run", "artifact_id": 2}, "3" * 40)
             self.assertEqual(converted["release"], RELEASE)
             self.assertNotEqual(converted["release"], first["release"])
             self.assertEqual(converted["source_commit"], original["source_commit"])
             self.assertEqual(converted["files"], original["files"])
             self.assertEqual(converted["provenance"]["previous"], first["provenance"])
-            self.assertEqual(converted["provenance"]["original_release"], "zvec-0.1.162-r1")
+            self.assertEqual(converted["provenance"]["original_release"], release)
             self.assertEqual(converted["provenance"]["manifest_sha256"], digest(root / "first/manifest.json"))
             self.assertEqual(converted["provenance"]["archive_sha256"], digest(archive))
+
+    def test_legacy_non_windows_reuse_preserves_payload_and_provenance(self):
+        for release in ("zvec-0.1.162-r1", "zvec-0.1.162-r2"):
+            with self.subTest(release=release):
+                self.check_legacy_repack(release)
 
     def test_repacked_artifact_must_match_workflow_packaging_commit(self):
         with tempfile.TemporaryDirectory() as temporary:

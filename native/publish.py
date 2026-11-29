@@ -45,6 +45,13 @@ def verify_evidence(root, target, variant, manifest_sha):
                 raise RuntimeError(f"Missing/ambiguous exact-archive inference evidence: {target}/{variant}/{kind}/{mode}")
             if mode != "cpu" and not matches[0].get("cosine_similarity", 0) >= 0.999:
                 raise RuntimeError("GPU similarity gate failed")
+            if "windows" in target and variant == "cuda":
+                unicode_cpu = matches[0].get("unicode_cpu_backend")
+                if (not isinstance(unicode_cpu, dict)
+                        or "安装 with spaces" not in unicode_cpu.get("path", "")
+                        or unicode_cpu.get("dimension") != 768
+                        or not unicode_cpu.get("cosine_similarity", 0) >= 0.999):
+                    raise RuntimeError("Missing or invalid Windows Unicode CPU backend evidence")
             verified.append(matches[0])
     return verified
 
@@ -75,7 +82,9 @@ def prepare(directory, evidence, packaging_commit, run_url):
                 "manifest_sha256": digest(sidecar), "features": manifest["features"],
                 "cmake": lock_cmake(manifest["primary_cmake"]), "source_commit": manifest["source_commit"]}
             rows.append(f"- `{target}/{variant}`: {len(records)} inference checks passed; "
-                        f"native build `{manifest['source_commit']}`; manifest `{digest(sidecar)}`.")
+                        f"native build `{manifest['source_commit']}`; manifest `{digest(sidecar)}`."
+                        + (f" Windows source patch `{manifest['source_patch']['id']}`; "
+                           f"source tree `{manifest['source_tree_sha256']}`." if "source_patch" in manifest else ""))
             assets += [archive, sidecar]
     actual = {p.name for p in directory.glob("*.tar.gz")} | {p.name for p in directory.glob("*.manifest.json")}
     if actual != {p.name for p in assets}:
@@ -89,7 +98,9 @@ def prepare(directory, evidence, packaging_commit, run_url):
         "and tested with checksum-pinned EmbeddingGemma and EmbeddingGemma 2 weights (768 dimensions). "
         "Linux linkage, CPU inference and CUDA tests used glibc 2.28; ABI ceilings are GLIBC 2.28, GLIBCXX 3.4.25, CXXABI 1.3.11. "
         "Metal and both CUDA plugins passed actual offload and CPU/GPU cosine similarity >= 0.999. "
-        "CUDA tests used Linux and Windows Tesla T4 runners.\n\n" + "\n".join(rows) +
+        "CUDA tests used Linux and Windows Tesla T4 runners. "
+        "All three Windows SDKs include the verified ggml-backend-load-utf8-v1 source patch; "
+        "the upstream revision and unchanged bindings fingerprint remain pinned.\n\n" + "\n".join(rows) +
         "\n\nRepackaged binaries retain their original build commit and payload hashes in each manifest; "
         "packaging provenance is recorded separately. Evidence above is from the final archives, not earlier packages.\n",
         encoding="utf-8")
@@ -103,6 +114,8 @@ def prepare(directory, evidence, packaging_commit, run_url):
         "- CPU: macOS x64, Linux x64/ARM64, Windows x64/ARM64.\n"
         "- Metal: macOS ARM64 (CPU + Metal).\n"
         "- CUDA: Linux x64 and Windows x64 (CPU + CUDA 13.1 primary + CUDA 12.4 fallback).\n"
+        "- Windows SDKs are rebuilt with a verified UTF-8 path fix for single-file backend loading; "
+        "each manifest records the original revision, patched file/tree hashes and patch metadata hash.\n"
         f"- macOS deployment targets: ARM64 {targets['aarch64-apple-darwin']['metal']['cmake']['MACOSX_DEPLOYMENT_TARGET']}, "
         f"x64 {targets['x86_64-apple-darwin']['cpu']['cmake']['MACOSX_DEPLOYMENT_TARGET']}.\n"
         "- Linux minimum glibc: 2.28. NVIDIA runtime/driver libraries are supplied by the host.\n\n"

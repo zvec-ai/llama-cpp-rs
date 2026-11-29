@@ -1,5 +1,28 @@
 # SDK validation
 
+## Windows Unicode backend paths — 2026-11-29 (publication pending)
+
+The r3 candidate corrects `ggml_backend_load()` to construct its filesystem path
+with `fs::u8path()`, matching the existing directory-loading API. zg's
+[publication dry run](https://github.com/zvec-ai/zvec-grep/actions/runs/46205728790)
+exposed the problem: Windows wide-character DLL loading succeeded, while the
+single-file CPU loader interpreted the same UTF-8 path through the ANSI code
+page. A directory named `安装 with spaces` consequently failed GGUF initialization.
+
+The patch retains upstream revision `cd959bae99ff4bed22bef2604f45241c09bbb8c8`
+and the existing ABI/bindings. Windows builds use an independent copied source
+tree, with pinned original/modified file hashes and full-tree hash
+`334658f77230c6072375d579814ddc22d902907444b899e6703369894144f8b6`.
+The original source cache remains unchanged. Three Windows SDKs rebuild; the
+other five may reuse verified r2 payloads without claiming a Windows patch.
+
+The release gate now requires both models to pass single-file CPU-plugin
+loading and inference from a Unicode path, with only the CPU backend registered
+and cosine similarity >= 0.999 against the normal CPU reference. This evidence
+is bound to each exact Windows CUDA manifest and required for CPU, CUDA 12 and
+CUDA 13 acceptance. The r2 assets and embedded consumer index remain unchanged
+until the new release and public-download validation finish.
+
 ## macOS deployment correction — 2026-11-28
 
 [zvec-0.1.162-r2](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r2)

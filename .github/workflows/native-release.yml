@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       reuse_runs:
-        description: Optional comma-separated successful native run IDs to repackage (macOS always rebuilds)
+        description: Optional successful native run IDs to repackage non-Windows SDKs (Windows always rebuilds)
         type: string
         default: ''
       metal_runner:
@@ -41,7 +41,7 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(inputs.linux_only && '[{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true}]' ||
-          '[{"target":"aarch64-apple-darwin","variant":"metal","runner":"macos-15","reuse":false},{"target":"x86_64-apple-darwin","variant":"cpu","runner":"macos-15-intel","reuse":false},{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cpu","runner":"windows-2022","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cuda","runner":"windows-2022","reuse":true},{"target":"aarch64-pc-windows-msvc","variant":"cpu","runner":"windows-11-vs2026-arm","reuse":true}]') }}
+          '[{"target":"aarch64-apple-darwin","variant":"metal","runner":"macos-15","reuse":true},{"target":"x86_64-apple-darwin","variant":"cpu","runner":"macos-15-intel","reuse":true},{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cpu","runner":"windows-2022","reuse":false},{"target":"x86_64-pc-windows-msvc","variant":"cuda","runner":"windows-2022","reuse":false},{"target":"aarch64-pc-windows-msvc","variant":"cpu","runner":"windows-11-vs2026-arm","reuse":false}]') }}
     name: SDK ${{ matrix.target }} / ${{ matrix.variant }}
     runs-on: ${{ matrix.variant == 'metal' && (inputs.metal_runner || 'macos-15') || matrix.runner }}
     timeout-minutes: 240
@@ -137,8 +137,8 @@ jobs:
           path: |
             ~/.cargo/registry/
             target/native-build/
-          key: native-v6-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh') }}-${{ github.sha }}
-          restore-keys: native-v6-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh') }}-
+          key: native-v7-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh', 'llama-cpp-sys-2/build_support/windows-source-patch.json') }}-${{ github.sha }}
+          restore-keys: native-v7-${{ matrix.variant }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'native/Dockerfile', 'native/build-requirements.txt', 'native/*.cmake', 'native/*.sh', 'llama-cpp-sys-2/build_support/windows-source-patch.json') }}-
       - name: Test packaging contract
         run: python -m unittest discover -s native -p 'test_*.py' -v
       - name: Test SDK selection, ABI checks, and cache failures
@@ -459,7 +459,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON('[{"target":"aarch64-apple-darwin","variant":"metal","runner":"macos-15","reuse":false},{"target":"x86_64-apple-darwin","variant":"cpu","runner":"macos-15-intel","reuse":false},{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cpu","runner":"windows-2022","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cuda","runner":"windows-2022","reuse":true},{"target":"aarch64-pc-windows-msvc","variant":"cpu","runner":"windows-11-vs2026-arm","reuse":true}]') }}
+        include: ${{ fromJSON('[{"target":"aarch64-apple-darwin","variant":"metal","runner":"macos-15","reuse":true},{"target":"x86_64-apple-darwin","variant":"cpu","runner":"macos-15-intel","reuse":true},{"target":"aarch64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04-arm","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cpu","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-unknown-linux-gnu","variant":"cuda","runner":"ubuntu-24.04","reuse":true},{"target":"x86_64-pc-windows-msvc","variant":"cpu","runner":"windows-2022","reuse":false},{"target":"x86_64-pc-windows-msvc","variant":"cuda","runner":"windows-2022","reuse":false},{"target":"aarch64-pc-windows-msvc","variant":"cpu","runner":"windows-11-vs2026-arm","reuse":false}]') }}
     env:
       DOCKER_BUILDKIT: '1'
       CARGO_BUILD_JOBS: '4'

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from runtime import (ROOT, CRATE_VERSION, RELEASE, REVISION, bindings_sha256,
-                     collect_libraries, package, seal, verify, write_json)
+                     collect_libraries, package, seal, source_identity, verify, write_json)
 
 
 class PackagingMetadataTests(unittest.TestCase):
@@ -17,6 +17,7 @@ class PackagingMetadataTests(unittest.TestCase):
             "schema": 2, "bindings_sha256": bindings_sha256(), "crate_version": CRATE_VERSION,
             "release": RELEASE, "variant": "cpu", "llama_cpp_revision": REVISION,
             "target": target, "features": entry["features"], "linkage": "static",
+            **source_identity(target),
             "primary_cmake": entry["cmake"],
         })
         seal(root)

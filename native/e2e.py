@@ -6,7 +6,9 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
@@ -51,6 +53,10 @@ def infer(probe, bundle, model, mode, logs):
     env = os.environ.copy()
     if os.name == "nt":
         env["PATH"] = str(bundle / "lib") + os.pathsep + env["PATH"]
+        if mode == "cpu-file":
+            # A registered CPU backend must keep core initialization from
+            # scanning this GPU override during an explicit CPU-only test.
+            env["GGML_BACKEND_PATH"] = str(bundle / "lib/ggml-cuda.dll")
     elif "linux" in os.sys.platform:
         env["LD_LIBRARY_PATH"] = str(bundle / "lib") + os.pathsep + env.get("LD_LIBRARY_PATH", "")
     result = subprocess.run([str(probe), str(bundle), str(model), mode], env=env,
@@ -69,9 +75,10 @@ def infer(probe, bundle, model, mode, logs):
     if output["dimension"] != 768 or output["norm"] <= 0 or not all(math.isfinite(v) for v in output["embedding"]):
         raise RuntimeError("Invalid real embedding")
     offloaded = re.search(r"offloaded ([1-9]\d*)/\d+ layers to GPU", result.stderr)
-    if mode == "cpu" and offloaded:
+    cpu_only = mode in ("cpu", "cpu-file")
+    if cpu_only and offloaded:
         raise RuntimeError("CPU test unexpectedly offloaded layers")
-    if mode != "cpu" and not offloaded:
+    if not cpu_only and not offloaded:
         raise RuntimeError("GPU selection without actual layer offload is not sufficient")
     if mode.startswith("cuda"):
         paths = re.findall(r"loaded CUDA backend from ([^\n]+)", result.stderr)
@@ -81,7 +88,28 @@ def infer(probe, bundle, model, mode, logs):
     return output
 
 
+def unicode_cpu_inference(probe, bundle, model, logs, reference):
+    # Keep the complete verified payload on the same volume. Hardlinks avoid
+    # copying multi-GB CUDA binaries; the probe only reads these files.
+    with tempfile.TemporaryDirectory(prefix="unicode-backend-", dir=bundle.parent) as temporary:
+        relocated = Path(temporary) / "安装 with spaces" / "bundle"
+        shutil.copytree(bundle, relocated, copy_function=os.link)
+        verify(relocated)
+        output = infer(probe, relocated, model, "cpu-file", logs)
+        path = Path(output["cpu_backend_file"])
+        if path.parent != relocated / "lib" or "安装 with spaces" not in path.parts:
+            raise RuntimeError("CPU single-file probe did not use the Unicode SDK path")
+        cosine = sum(a * b for a, b in zip(reference["embedding"], output["embedding"])) / (
+            reference["norm"] * output["norm"])
+        if cosine < 0.999:
+            raise RuntimeError(f"Unicode CPU backend embedding disagreement: cosine={cosine}")
+        return {"path": str(path), "dimension": output["dimension"], "cosine_similarity": cosine}
+
+
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, default=Path("target/native/bundle"))
     parser.add_argument("--probe", type=Path)
@@ -93,7 +121,7 @@ def main():
     args = parser.parse_args()
     _, expected, _ = MODELS[args.model_kind]
     bundle = args.bundle.resolve()
-    verify(bundle)
+    manifest = verify(bundle)
     probe = args.probe or bundle.parent / "probe" / ("native-smoke.exe" if os.name == "nt" else "native-smoke")
     model = args.model.resolve() if args.model else model_file(args.model_cache.resolve(), args.model_kind)
     if digest(model) != expected:
@@ -101,6 +129,9 @@ def main():
     cpu = infer(probe.resolve(), bundle, model, "cpu", args.logs)
     evidence = {"model_kind": args.model_kind, "model_sha256": expected, "manifest_sha256": digest(bundle / "manifest.json"),
                 "cpu_dimension": cpu["dimension"], "mode": args.mode}
+    if os.name == "nt" and manifest["variant"] == "cuda":
+        evidence["unicode_cpu_backend"] = unicode_cpu_inference(
+            probe.resolve(), bundle, model, args.logs, cpu)
     if args.mode != "cpu":
         gpu = infer(probe.resolve(), bundle, model, args.mode, args.logs)
         dot = sum(a * b for a, b in zip(cpu["embedding"], gpu["embedding"]))

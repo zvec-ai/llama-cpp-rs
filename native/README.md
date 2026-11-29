@@ -3,7 +3,8 @@
 This upgrade starts at `utilityai/llama-cpp-rs@955aa2f72463c2535cc5ab894d5d52f27a38cde2`
 (upstream `main`, inspected 2026-11-13). It uses upstream's llama.cpp v0.9.0
 revision `cd959bae99ff4bed22bef2604f45241c09bbb8c8` and checked-in, portable
-Rust bindings. The safe Rust API and native inference sources are unchanged.
+Rust bindings. The safe Rust API and ABI remain unchanged. Windows source builds
+apply one pinned fix to decode single-file backend paths as UTF-8.
 
 The necessary build/distribution changes are ported from
 `zvec-ai/llama-cpp-rs@79305567e63ee551eb1798c0537eab87d9595a23` as separate
@@ -12,6 +13,12 @@ selection, and platform SDK tooling. The separate context-thread-budget branch
 is not part of that production baseline and is not included.
 
 ## Upgrade state
+
+The `zvec-0.1.162-r3` candidate fixes Windows CPU-plugin loading from Unicode
+installation paths. All three Windows SDKs rebuild from a verified private
+source copy; the five other SDKs may retain r2's exact payloads. The original
+upstream source cache is never modified. Publication and public-download
+verification are pending; the embedded consumer index still selects r2.
 
 [zvec-0.1.162-r2](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r2)
 was published on 2026-11-28 with all eight SDK configurations and 19 assets.
@@ -42,7 +49,8 @@ gates to pass. Partial Linux-only runs cannot publish.
   otherwise compile the exact pinned source. SDK download/checksum failures
   are errors, never implicit source fallbacks.
 - `prebuilt`: require an exact target/features/native-options match.
-- `source`: verify and compile the source in `build_support/source-lock.json`.
+- `source`: verify the source in `build_support/source-lock.json`; Windows
+  targets additionally compile the separately pinned UTF-8 path correction.
 - `external`: use `LLAMA_CPP_RUNTIME_DIR` and the explicitly pinned
   `LLAMA_CPP_RUNTIME_MANIFEST_SHA256`, without downloads or C++ compilation.
 
@@ -58,6 +66,12 @@ archive. Source cache: `$CARGO_HOME/llama-cpp-sources`, overridden by
 `LLAMA_CPP_SOURCE_ARCHIVE` supply a byte-identical source tree/archive.
 `LLAMA_CPP_OFFLINE=1` or `CARGO_NET_OFFLINE=true` prohibits downloads.
 Cache entries are verified and populated atomically under a file lock.
+
+Windows source builds copy the verified upstream tree into their own `OUT_DIR`,
+then apply `ggml-backend-load-utf8-v1` from `windows-source-patch.json`. Both file
+hashes and the complete resulting tree hash are checked before compilation.
+SDK manifests record the patch metadata hash and effective source tree hash;
+neither the upstream revision nor the bindings fingerprint is relabeled.
 
 The fork removes the source submodule to avoid Cargo fetching it before SDK
 selection. `generate-bindings` accepts `LLAMA_CPP_SOURCE_DIR` for maintainer
@@ -129,9 +143,11 @@ Optional `reuse_runs` accepts successful native workflow run IDs. Repackaging
 verifies the GitHub artifact digest, ABI, configuration and every payload hash;
 `source_commit` remains the original native build, while `packaging_commit` and
 `provenance` record the repack. Final archives still undergo all validation gates.
-Both macOS SDKs always rebuild so deployment-target fixes cannot reuse objects
-compiled for a newer OS. Other SDKs may retain their unchanged native payloads;
-successive repacks preserve the complete provenance chain.
+For r3, all three Windows SDKs rebuild; old binaries cannot acquire the path fix
+through repackaging. Non-Windows SDKs may retain unchanged r2 payloads, including
+its verified macOS deployment targets. Successive repacks preserve the complete
+provenance chain. Windows CUDA release evidence additionally requires real CPU
+inference through the single-file loader from an `安装 with spaces` directory.
 
 Metal acceptance requires actual GPU offload. `metal_runner` defaults to the
 standard hosted `macos-15` label, which passed both models on CPU and Metal.

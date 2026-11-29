@@ -14,11 +14,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE_VERSION = "0.1.162"
-RELEASE = "zvec-0.1.162-r2"
+RELEASE = "zvec-0.1.162-r3"
 MACOS_DEPLOYMENT_TARGETS = {"aarch64-apple-darwin": "14.5", "x86_64-apple-darwin": "14.0"}
 LINUX_ABI = {"GLIBC": "2.28", "GLIBCXX": "3.4.25", "CXXABI": "1.3.11"}
 SOURCE_LOCK = json.loads((ROOT / "llama-cpp-sys-2/build_support/source-lock.json").read_text(encoding="utf-8"))
 REVISION = SOURCE_LOCK["revision"]
+WINDOWS_SOURCE_PATCH = ROOT / "llama-cpp-sys-2/build_support/windows-source-patch.json"
+LEGACY_RELEASES = ("zvec-0.1.162-r1", "zvec-0.1.162-cpu-r1", "zvec-0.1.162-r2")
 ARCH13 = "75-real;80-real;86-real;89-real;90-real;90-virtual"
 ARCH12 = "50-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-real"
 TARGETS = {
@@ -197,7 +199,32 @@ def recover_incomplete_cmake(target_dir, target):
             cache.replace(cache.with_suffix(".txt.incomplete"))
 
 
-def verify_source(root):
+def source_identity(target):
+    if "windows" not in target:
+        return {"source_tree_sha256": SOURCE_LOCK["tree_sha256"]}
+    patch = read_json(WINDOWS_SOURCE_PATCH)
+    if (set(patch) != {"id", "base_revision", "file", "original_sha256", "patched_sha256", "tree_sha256"}
+            or patch["id"] != "ggml-backend-load-utf8-v1"
+            or patch["base_revision"] != REVISION
+            or patch["file"] != "ggml/src/ggml-backend-reg.cpp"
+            or any(not isinstance(patch[key], str) or not re.fullmatch(r"[0-9a-f]{64}", patch[key])
+                   for key in ("original_sha256", "patched_sha256", "tree_sha256"))):
+        raise RuntimeError("Invalid locked Windows source patch")
+    return {"source_tree_sha256": patch["tree_sha256"],
+            "source_patch": {**patch, "metadata_sha256": digest(WINDOWS_SOURCE_PATCH)}}
+
+
+def verify_source_identity(record, target, require_windows_patch=True):
+    expected = source_identity(target)
+    if "windows" in target and require_windows_patch:
+        if any(record.get(key) != value for key, value in expected.items()):
+            raise RuntimeError("Missing or inconsistent Windows source patch provenance")
+    elif "source_patch" in record or (
+            "source_tree_sha256" in record and record["source_tree_sha256"] != SOURCE_LOCK["tree_sha256"]):
+        raise RuntimeError("Unexpected source patch or source tree provenance")
+
+
+def verify_source(root, target):
     root = Path(root)
     if root.is_symlink() or not root.is_dir():
         raise RuntimeError(f"Invalid pinned source directory: {root}")
@@ -221,18 +248,31 @@ def verify_source(root):
         tree.update(len(encoded).to_bytes(8, "big"))
         tree.update(encoded)
         tree.update(value.encode("ascii"))
-    if tree.hexdigest() != SOURCE_LOCK["tree_sha256"]:
+    identity = source_identity(target)
+    if tree.hexdigest() != identity["source_tree_sha256"]:
         raise RuntimeError(f"Pinned llama.cpp {REVISION} source tree mismatch: {root}")
+    if "source_patch" in identity:
+        patch = identity["source_patch"]
+        if files.get(patch["file"]) != patch["patched_sha256"]:
+            raise RuntimeError("Patched Windows source file mismatch")
     return root
 
 
-def source_from_build(out):
+def source_from_build(out, target):
     metadata = dict(line[len("cargo:"):].split("=", 1)
                     for line in (out.parent / "output").read_text(encoding="utf-8").splitlines()
-                    if line.startswith(("cargo:source_dir=", "cargo:source_revision=")))
+                    if line.startswith(("cargo:source_dir=", "cargo:source_revision=", "cargo:source_tree_sha256=",
+                                        "cargo:source_patch=", "cargo:source_patch_sha256=")))
     if metadata.get("source_revision") != REVISION or not metadata.get("source_dir"):
         raise RuntimeError("Primary build did not report the locked source revision/directory")
-    return verify_source(metadata["source_dir"])
+    identity = source_identity(target)
+    if (metadata.get("source_tree_sha256") != identity["source_tree_sha256"]
+            or ("windows" in target and (
+                metadata.get("source_patch") != identity["source_patch"]["id"]
+                or metadata.get("source_patch_sha256") != identity["source_patch"]["metadata_sha256"]))
+            or ("windows" not in target and any(key in metadata for key in ("source_patch", "source_patch_sha256")))):
+        raise RuntimeError("Primary build did not report the locked source tree/patch")
+    return verify_source(metadata["source_dir"], target)
 
 
 def primary(target, output, target_dir, variant):
@@ -269,8 +309,10 @@ def primary(target, output, target_dir, variant):
         env.update(CC="clang-cl", CXX="clang-cl", CMAKE_GENERATOR="Ninja")
     recover_incomplete_cmake(target_dir, target)
     out, _ = cargo_build(target, target_dir, env, features=features)
-    source_root = source_from_build(out)
-    write_json(target_dir / "source-root.json", {"revision": REVISION, "path": str(source_root)})
+    source_root = source_from_build(out, target)
+    identity = source_identity(target)
+    write_json(target_dir / "source-root.json", {"revision": REVISION, "path": str(source_root),
+                                                "target": target, **identity})
     cache = audit_cache(cache_entries(out / "build/CMakeCache.txt"), target, variant=variant,
                         glibc228="linux" in target, macos_baseline=target in MACOS_DEPLOYMENT_TARGETS)
     # Cargo reports exactly this build's OUT_DIR. Never select by newest glob.
@@ -291,7 +333,7 @@ def primary(target, output, target_dir, variant):
                          "cpp-httplib-MIT": source_root / "vendor/cpp-httplib/LICENSE"}.items():
         copy_file(source, output / "licenses" / name)
     manifest = {"schema": 2, "bindings_sha256": bindings_sha256(), "release": RELEASE, "variant": variant, "crate_version": CRATE_VERSION,
-                "llama_cpp_revision": REVISION, "target": target, "features": features,
+                "llama_cpp_revision": REVISION, "target": target, "features": features, **identity,
                 "linkage": "dynamic" if "cuda" in features else "static",
                 "link_libraries": libraries, "primary_cmake": cache,
                 "baseline": {"repository": "utilityai/llama-cpp-rs", "commit": "955aa2f72463c2535cc5ab894d5d52f27a38cde2"},
@@ -311,9 +353,13 @@ def fallback(output, target_dir, cuda_root):
     if not (target_dir / "source-root.json").is_file():
         raise RuntimeError("Fallback source record is missing; run primary first")
     source_record = read_json(target_dir / "source-root.json")
-    if source_record.get("revision") != REVISION:
+    if source_record.get("revision") != REVISION or source_record.get("target") != target:
         raise RuntimeError("Fallback requires primary's matching pinned source; run primary first")
-    source = verify_source(source_record["path"])
+    verify_source_identity(source_record, target)
+    verify_source_identity(manifest, target)
+    if source_record.get("source_tree_sha256") != source_identity(target)["source_tree_sha256"]:
+        raise RuntimeError("Fallback source tree record is missing or inconsistent")
+    source = verify_source(source_record["path"], target)
     nvcc = cuda_root / "bin" / ("nvcc.exe" if os.name == "nt" else "nvcc")
     version = subprocess.check_output([str(nvcc), "--version"], text=True)
     if "release 12.4," not in version:
@@ -361,8 +407,9 @@ def verify(output, allow_legacy=False):
     if (manifest.get("schema") != 2 or manifest.get("bindings_sha256") != bindings_sha256()
             or manifest.get("crate_version") != CRATE_VERSION
             or manifest["llama_cpp_revision"] != REVISION
-            or manifest["release"] not in ((RELEASE, "zvec-0.1.162-r1", "zvec-0.1.162-cpu-r1") if allow_legacy else (RELEASE,))):
+            or manifest["release"] not in ((RELEASE, *LEGACY_RELEASES) if allow_legacy else (RELEASE,))):
         raise RuntimeError("Wrong release/ABI")
+    verify_source_identity(manifest, manifest["target"], require_windows_patch=manifest["release"] not in LEGACY_RELEASES)
     variant = sdk_variant(manifest["features"])
     if not allow_legacy and manifest.get("variant") != variant:
         raise RuntimeError("Missing or inconsistent SDK variant")
