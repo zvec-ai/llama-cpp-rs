@@ -1,8 +1,16 @@
 # SDK validation
 
-## Windows Unicode backend paths — 2026-11-29 (publication pending)
+## Windows Unicode backend paths — 2026-11-29
 
-The r3 candidate corrects `ggml_backend_load()` to construct its filesystem path
+[zvec-0.1.162-r3](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r3)
+was published as a public pre-release at 2026-11-29 04:50:33 UTC with all 19
+assets. [The complete workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46213066266)
+passed all 20 jobs: eight SDK jobs, Linux and Windows GPU jobs, metadata,
+publication and eight public-download consumers.
+Packaging and Windows native-build commit: `5e962f45c42a05f5f7456cd57c9de62f75fe55d8`.
+Consumer pins: `848f6314d0700119f25f34726fa509426df0d1dd`.
+
+The release corrects `ggml_backend_load()` to construct its filesystem path
 with `fs::u8path()`, matching the existing directory-loading API. zg's
 [publication dry run](https://github.com/zvec-ai/zvec-grep/actions/runs/46205728790)
 exposed the problem: Windows wide-character DLL loading succeeded, while the
@@ -13,15 +21,31 @@ The patch retains upstream revision `cd959bae99ff4bed22bef2604f45241c09bbb8c8`
 and the existing ABI/bindings. Windows builds use an independent copied source
 tree, with pinned original/modified file hashes and full-tree hash
 `334658f77230c6072375d579814ddc22d902907444b899e6703369894144f8b6`.
-The original source cache remains unchanged. Three Windows SDKs rebuild; the
-other five may reuse verified r2 payloads without claiming a Windows patch.
+The original source cache remains unchanged. All three Windows SDKs were
+rebuilt; the other five retain verified r2 payloads and their native-build
+provenance without claiming a Windows patch.
 
-The release gate now requires both models to pass single-file CPU-plugin
-loading and inference from a Unicode path, with only the CPU backend registered
-and cosine similarity >= 0.999 against the normal CPU reference. This evidence
-is bound to each exact Windows CUDA manifest and required for CPU, CUDA 12 and
-CUDA 13 acceptance. The r2 assets and embedded consumer index remain unchanged
-until the new release and public-download validation finish.
+- Both checksum-pinned models passed single-file CPU-plugin loading and real
+  inference from an `安装 with spaces` directory, with only the CPU backend
+  registered and cosine similarity >= 0.999 against the normal CPU reference.
+  Evidence matches the exact Windows CUDA manifest and passed the CPU,
+  CUDA 12 and CUDA 13 acceptance gates. Both GPU plugins passed actual offload
+  for EmbeddingGemma and EmbeddingGemma 2.
+- Every SDK archive passed payload/manifest/ABI verification, fresh external
+  consumer linking, both CPU models and platform audits. All 19 public assets
+  passed anonymous download verification; all eight public consumers passed
+  cold-cache download and offline reuse.
+- The imported consumer index, SHA256SUMS and validation report were compared
+  byte for byte with CI metadata and anonymous public downloads. The index
+  SHA256 is `94c9d4cf698aca9ccc19cea9aa7033e1232a7fb1b046887cd86354a96684d5e0`.
+- macOS deployment targets remain ARM64 14.5 and Intel 14.0, with the existing
+  Mach-O audits and CPU/Metal checks passing. Execution on actual macOS 14.5
+  hardware remains untested.
+- After importing the final index, Rust contract tests passed (32, three
+  real-source tests ignored), as did formatting and whitespace checks.
+  Earlier local verification separately passed the real pinned-source patch
+  test, including preservation of the original source tree. No crates.io
+  package was published, and r1/r2 release assets remain unchanged.
 
 ## macOS deployment correction — 2026-11-28
 

@@ -14,28 +14,29 @@ is not part of that production baseline and is not included.
 
 ## Upgrade state
 
-The `zvec-0.1.162-r3` candidate fixes Windows CPU-plugin loading from Unicode
-installation paths. All three Windows SDKs rebuild from a verified private
-source copy; the five other SDKs may retain r2's exact payloads. The original
-upstream source cache is never modified. Publication and public-download
-verification are pending; the embedded consumer index still selects r2.
-
-[zvec-0.1.162-r2](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r2)
-was published on 2026-11-28 with all eight SDK configurations and 19 assets.
-[The release workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46149370152)
-passed every SDK/GPU gate, anonymous asset verification and all eight public
-consumer checks. Consumer commit `c8ebc6d99f84b9c034c5034484a27b089d4d3885`
+[zvec-0.1.162-r3](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r3)
+was published on 2026-11-29 with all eight SDK configurations and 19 assets.
+[The release workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46213066266)
+passed all 20 jobs, including every SDK/GPU gate, anonymous asset verification
+and all eight public consumer checks. Consumer commit
+`848f6314d0700119f25f34726fa509426df0d1dd`
 imports the byte-identical published `runtime-lock.json`, pinning every archive
 and manifest digest. `auto` downloads a matching SDK; `prebuilt` requires one.
 
-Both macOS SDKs were rebuilt with explicit Rust, C/C++, Objective-C and assembly
+All three Windows SDKs were rebuilt at
+`5e962f45c42a05f5f7456cd57c9de62f75fe55d8` with the pinned UTF-8 path fix.
+The Windows CUDA SDK passed both models through single-file CPU-plugin loading
+from an `安装 with spaces` directory, plus CUDA 12/13 GPU acceptance. The five
+other SDKs retain r2's exact native payloads and their original build provenance.
+The original upstream source cache and previously published release assets
+remain unchanged.
+
+Both macOS SDKs retain r2's explicit Rust, C/C++, Objective-C and assembly
 deployment targets: ARM64 14.5 and Intel 14.0. Every Mach-O archive member and
 separately linked consumer passed the deployment audit. The standard `macos-15`
 runner passed both models on CPU and Metal; execution on macOS 14.5 itself has
 not been tested. Metal source remains embedded and is compiled on the consumer's
-OS. The six other SDKs preserve r1's native payload bytes; existing r1 release
-assets remain unchanged. Old 0.1.154 archives are not ABI-compatible and must not
-be reused.
+OS. Old 0.1.154 archives are not ABI-compatible and must not be reused.
 Test fixtures remain synthetic metadata, not downloadable production artifacts.
 
 No crates.io package is published by this SDK release.
@@ -84,7 +85,7 @@ Linux x64/ARM64 and Windows x64/ARM64; CPU+Metal on macOS ARM64; CPU+CUDA on
 Linux x64 and Windows x64. Vulkan/custom features retain source-build support.
 Each archive is named `llama-cpp-runtime-<release>-<target>-<cpu|metal|cuda>.tar.gz`,
 with a matching `.manifest.json`. macOS Intel CPU explicitly disables Metal.
-The published r2 macOS SDK deployment targets are 14.5 for ARM64 and 14.0 for
+The published r3 macOS SDK deployment targets are 14.5 for ARM64 and 14.0 for
 x64; r1 targeted 15.5 on ARM64. Actual macOS 14.5 execution remains unverified.
 An explicit different `MACOSX_DEPLOYMENT_TARGET` selects a source build in
 `auto` mode and is rejected in `prebuilt` mode.
@@ -143,8 +144,8 @@ Optional `reuse_runs` accepts successful native workflow run IDs. Repackaging
 verifies the GitHub artifact digest, ABI, configuration and every payload hash;
 `source_commit` remains the original native build, while `packaging_commit` and
 `provenance` record the repack. Final archives still undergo all validation gates.
-For r3, all three Windows SDKs rebuild; old binaries cannot acquire the path fix
-through repackaging. Non-Windows SDKs may retain unchanged r2 payloads, including
+For r3, all three Windows SDKs were rebuilt; old binaries cannot acquire the path
+fix through repackaging. Non-Windows SDKs retain unchanged r2 payloads, including
 its verified macOS deployment targets. Successive repacks preserve the complete
 provenance chain. Windows CUDA release evidence additionally requires real CPU
 inference through the single-file loader from an `安装 with spaces` directory.
