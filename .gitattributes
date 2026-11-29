@@ -7,3 +7,5 @@ llama-cpp-sys-2/src/mtmd.rs linguist-generated
 # SDK ABI fingerprints must be identical across Git checkout platforms.
 llama-cpp-sys-2/src/*.rs text eol=lf
 llama-cpp-sys-2/wrapper* text eol=lf
+# Source-patch provenance hashes use the exact metadata bytes on every host.
+llama-cpp-sys-2/build_support/windows-source-patch.json text eol=lf

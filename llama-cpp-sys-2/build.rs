@@ -426,6 +426,7 @@ fn main() {
         "runtime-lock.json",
         "source.rs",
         "source-lock.json",
+        "windows-source-patch.json",
     ] {
         println!("cargo:rerun-if-changed=build_support/{path}");
     }

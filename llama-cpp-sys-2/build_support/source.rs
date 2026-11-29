@@ -21,6 +21,132 @@ pub struct SourceLock {
     pub tree_sha256: String,
 }
 
+#[derive(Clone, Deserialize)]
+pub struct WindowsSourcePatch {
+    pub id: String,
+    pub base_revision: String,
+    pub file: String,
+    pub original_sha256: String,
+    pub patched_sha256: String,
+    pub tree_sha256: String,
+}
+
+fn validate_windows_patch(lock: &SourceLock, patch: &WindowsSourcePatch) -> Result<()> {
+    if patch.id != "ggml-backend-load-utf8-v1"
+        || patch.base_revision != lock.revision
+        || patch.file != "ggml/src/ggml-backend-reg.cpp"
+        || [
+            &patch.original_sha256,
+            &patch.patched_sha256,
+            &patch.tree_sha256,
+        ]
+        .iter()
+        .any(|value| value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err("invalid pinned Windows source patch".into());
+    }
+    Ok(())
+}
+
+pub fn windows_source_patch() -> Result<WindowsSourcePatch> {
+    let patch = serde_json::from_str(include_str!("windows-source-patch.json"))?;
+    validate_windows_patch(&source_lock()?, &patch)?;
+    Ok(patch)
+}
+
+pub fn windows_source_patch_sha256() -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(include_bytes!("windows-source-patch.json"))
+    )
+}
+
+fn verify_patched_tree(patch: &WindowsSourcePatch, root: &Path) -> Result<()> {
+    if exists(&root.join(".git"))? || tree_sha256(root)? != patch.tree_sha256 {
+        return Err("Windows patched source tree SHA-256 mismatch".into());
+    }
+    Ok(())
+}
+
+/// Apply the one pinned Windows path fix in an independent, verified build copy.
+/// Caller-supplied source trees and the shared download cache remain untouched.
+/// The build output directory must already exist, as Cargo's OUT_DIR does.
+pub fn prepare_windows_source(
+    lock: &SourceLock,
+    patch: &WindowsSourcePatch,
+    source: &Path,
+    out: &Path,
+) -> Result<PathBuf> {
+    validate_windows_patch(lock, patch)?;
+    verify_tree(lock, source)?;
+    let original = fs::read(source.join(&patch.file))?;
+    if format!("{:x}", Sha256::digest(&original)) != patch.original_sha256 {
+        return Err("Windows patch original file SHA-256 mismatch".into());
+    }
+    let original = String::from_utf8(original)?;
+    let before = "return get_reg().load_backend(path, false);";
+    let after = "return get_reg().load_backend(fs::u8path(path), false);";
+    if original.matches(before).count() != 1 {
+        return Err("Windows patch requires exactly one unchanged backend-load statement".into());
+    }
+    let patched = original.replace(before, after);
+    if format!("{:x}", Sha256::digest(patched.as_bytes())) != patch.patched_sha256 {
+        return Err("Windows patch resulting file SHA-256 mismatch".into());
+    }
+    // Resolve and reject nested outputs before creating even a lock file or
+    // directory. Cargo owns OUT_DIR; this helper must never create it in source.
+    let out = out.canonicalize()?;
+    if out.starts_with(source.canonicalize()?) {
+        return Err("Windows patched build directory must be outside the original source".into());
+    }
+    let guard = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(out.join(".windows-source.lock"))?;
+    guard.lock()?;
+    // The full tree is verified below; the short directory suffix keeps Windows
+    // compiler paths bounded and changes CMake's source-configuration fingerprint.
+    let root = out.join(format!("source-{}", &patch.tree_sha256[..16]));
+    if exists(&root)? {
+        verify_patched_tree(patch, &root)?;
+        return Ok(root.canonicalize()?);
+    }
+    let temporary = tempfile::Builder::new()
+        .prefix(".windows-source-")
+        .tempdir_in(&out)?;
+    let copied = temporary.path().join("source");
+    fs::create_dir(&copied)?;
+    for entry in walkdir::WalkDir::new(source)
+        .min_depth(1)
+        .into_iter()
+        .filter_entry(|entry| !(entry.depth() == 1 && entry.file_name() == ".git"))
+    {
+        let entry = entry?;
+        let relative = entry.path().strip_prefix(source)?;
+        safe_path(relative)?;
+        let destination = copied.join(relative);
+        if entry.file_type().is_dir() {
+            fs::create_dir_all(destination)?;
+        } else if entry.file_type().is_file() {
+            fs::create_dir_all(destination.parent().ok_or("source file has no parent")?)?;
+            if relative == Path::new(&patch.file) {
+                fs::write(destination, patched.as_bytes())?;
+            } else {
+                // Never hard-link: modifying a private build copy must not
+                // modify the verified upstream checkout or shared cache.
+                fs::copy(entry.path(), destination)?;
+            }
+        } else {
+            return Err("non-regular file while copying verified Windows source".into());
+        }
+    }
+    verify_patched_tree(patch, &copied)?;
+    fs::rename(copied, &root)?;
+    Ok(root.canonicalize()?)
+}
+
 pub fn source_lock() -> Result<SourceLock> {
     let lock: SourceLock = serde_json::from_str(include_str!("source-lock.json"))?;
     if lock.revision != external::REVISION
@@ -347,6 +473,24 @@ pub fn resolve() -> Result<PathBuf> {
         archive.as_deref(),
         offline(),
     )?;
+    let target = env::var("TARGET")?;
+    let root = if target.split('-').any(|part| part == "windows") {
+        let patch = windows_source_patch()?;
+        let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?);
+        let effective = prepare_windows_source(&lock, &patch, &root, &out)?;
+        println!("cargo:source_patch={}", patch.id);
+        println!(
+            "cargo:source_patch_sha256={}",
+            windows_source_patch_sha256()
+        );
+        println!("cargo:source_tree_sha256={}", patch.tree_sha256);
+        // Retain upstream freshness tracking even though compilation uses a copy.
+        println!("cargo:rerun-if-changed={}", root.display());
+        effective
+    } else {
+        println!("cargo:source_tree_sha256={}", lock.tree_sha256);
+        root
+    };
     #[cfg(windows)]
     let root = {
         let compatible = compiler_path(&root);

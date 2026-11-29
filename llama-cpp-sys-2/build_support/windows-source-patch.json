@@ -1,0 +1,8 @@
+{
+  "id": "ggml-backend-load-utf8-v1",
+  "base_revision": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+  "file": "ggml/src/ggml-backend-reg.cpp",
+  "original_sha256": "1436b46bd1e8355345d454baa4b40069be73e9cb09a3a188d32426ea1e1037fe",
+  "patched_sha256": "995231c3dcf96a29428ed190c83d683db693fc3857695cf54d8b543f6c204e98",
+  "tree_sha256": "334658f77230c6072375d579814ddc22d902907444b899e6703369894144f8b6"
+}

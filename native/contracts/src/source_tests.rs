@@ -2,6 +2,220 @@ use super::{external_contract as external, source_contract as source};
 use flate2::{write::GzEncoder, Compression};
 use std::{fs, path::Path};
 
+fn windows_fixture(
+    root: &Path,
+) -> (
+    source::SourceLock,
+    source::WindowsSourcePatch,
+    std::path::PathBuf,
+) {
+    let (mut lock, directory, _) = fixture(root);
+    let file = "ggml/src/ggml-backend-reg.cpp";
+    let path = directory.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let before = "ggml_backend_reg_t ggml_backend_load(const char * path) {\n    return get_reg().load_backend(path, false);\n}\n";
+    let after = before.replace(
+        "load_backend(path, false)",
+        "load_backend(fs::u8path(path), false)",
+    );
+    fs::write(&path, before).unwrap();
+    lock.tree_sha256 = source::tree_sha256(&directory).unwrap();
+    let original_sha256 = external::sha256(&path).unwrap();
+    fs::write(&path, after).unwrap();
+    let patched_sha256 = external::sha256(&path).unwrap();
+    let tree_sha256 = source::tree_sha256(&directory).unwrap();
+    fs::write(&path, before).unwrap();
+    let patch = source::WindowsSourcePatch {
+        id: "ggml-backend-load-utf8-v1".into(),
+        base_revision: lock.revision.clone(),
+        file: file.into(),
+        original_sha256,
+        patched_sha256,
+        tree_sha256,
+    };
+    (lock, patch, directory)
+}
+
+#[test]
+fn windows_patch_is_private_reentrant_and_does_not_share_file_contents() {
+    let temp = tempfile::tempdir().unwrap();
+    let (lock, patch, original) = windows_fixture(temp.path());
+    fs::write(original.join(".git"), b"gitdir: never copied or changed\n").unwrap();
+    let original_file = original.join(&patch.file);
+    let permissions = fs::metadata(&original_file).unwrap().permissions();
+    let mut readonly = permissions.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&original_file, readonly).unwrap();
+    let out = temp.path().join("build");
+    fs::create_dir(&out).unwrap();
+    let copied = source::prepare_windows_source(&lock, &patch, &original, &out).unwrap();
+    fs::set_permissions(&original_file, permissions).unwrap();
+    assert_ne!(copied, original);
+    assert_eq!(source::tree_sha256(&copied).unwrap(), patch.tree_sha256);
+    assert_eq!(
+        external::sha256(&original_file).unwrap(),
+        patch.original_sha256
+    );
+    assert!(!copied.join(".git").exists());
+    assert_eq!(
+        source::prepare_windows_source(&lock, &patch, &original, &out).unwrap(),
+        copied
+    );
+    fs::write(copied.join("CMakeLists.txt"), b"private modification").unwrap();
+    assert_eq!(
+        fs::read(original.join("CMakeLists.txt")).unwrap(),
+        b"fixture"
+    );
+    source::verify_tree(&lock, &original).unwrap();
+    assert!(
+        source::prepare_windows_source(&lock, &patch, &original, &out)
+            .unwrap_err()
+            .to_string()
+            .contains("patched source tree SHA-256 mismatch")
+    );
+}
+
+#[test]
+fn windows_patch_rejects_wrong_pins_without_publishing_a_partial_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let (lock, patch, original) = windows_fixture(temp.path());
+    for field in [
+        "base_revision",
+        "file",
+        "original_sha256",
+        "patched_sha256",
+        "tree_sha256",
+    ] {
+        let mut wrong = patch.clone();
+        match field {
+            "base_revision" => wrong.base_revision = "2".repeat(40),
+            "file" => wrong.file = "../outside".into(),
+            "original_sha256" => wrong.original_sha256 = "0".repeat(64),
+            "patched_sha256" => wrong.patched_sha256 = "0".repeat(64),
+            "tree_sha256" => wrong.tree_sha256 = "0".repeat(64),
+            _ => unreachable!(),
+        }
+        let out = temp.path().join(field);
+        fs::create_dir(&out).unwrap();
+        assert!(
+            source::prepare_windows_source(&lock, &wrong, &original, &out).is_err(),
+            "{field}"
+        );
+        if out.exists() {
+            assert!(fs::read_dir(&out)
+                .unwrap()
+                .all(|entry| entry.unwrap().file_name() == ".windows-source.lock"));
+        }
+        source::verify_tree(&lock, &original).unwrap();
+    }
+}
+
+#[test]
+fn windows_patch_requires_one_exact_statement_and_clean_original_on_reentry() {
+    for count in [0, 2] {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut lock, mut patch, original) = windows_fixture(temp.path());
+        fs::write(
+            original.join(&patch.file),
+            "return get_reg().load_backend(path, false);\n".repeat(count),
+        )
+        .unwrap();
+        lock.tree_sha256 = source::tree_sha256(&original).unwrap();
+        patch.original_sha256 = external::sha256(&original.join(&patch.file)).unwrap();
+        assert!(
+            source::prepare_windows_source(&lock, &patch, &original, &temp.path().join("out"))
+                .unwrap_err()
+                .to_string()
+                .contains("exactly one")
+        );
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let (lock, patch, original) = windows_fixture(temp.path());
+    let out = temp.path().join("out");
+    fs::create_dir(&out).unwrap();
+    let copied = source::prepare_windows_source(&lock, &patch, &original, &out).unwrap();
+    fs::write(
+        original.join("untracked.cpp"),
+        b"unexpected original source",
+    )
+    .unwrap();
+    assert!(
+        source::prepare_windows_source(&lock, &patch, &original, &out)
+            .unwrap_err()
+            .to_string()
+            .contains("source tree SHA-256 mismatch")
+    );
+    assert_eq!(source::tree_sha256(&copied).unwrap(), patch.tree_sha256);
+}
+
+#[test]
+fn concurrent_windows_copies_are_locked_and_atomic() {
+    let temp = tempfile::tempdir().unwrap();
+    let (lock, patch, original) = windows_fixture(temp.path());
+    let out = temp.path().join("out");
+    fs::create_dir(&out).unwrap();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    source::prepare_windows_source(&lock, &patch, &original, &out).unwrap()
+                })
+            })
+            .collect();
+        let paths: Vec<_> = handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect();
+        assert!(paths.iter().all(|path| path == &paths[0]));
+    });
+    source::verify_tree(&lock, &original).unwrap();
+    assert!(fs::read_dir(out).unwrap().all(|entry| !entry
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with(".windows-source-")));
+}
+
+#[test]
+fn windows_patch_rejects_nested_output_without_creating_source_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let (lock, patch, original) = windows_fixture(temp.path());
+    let missing_output = original.join("new-build");
+    assert!(source::prepare_windows_source(&lock, &patch, &original, &missing_output).is_err());
+    assert!(!missing_output.exists());
+    let existing_output = original.join("ggml");
+    assert!(
+        source::prepare_windows_source(&lock, &patch, &original, &existing_output)
+            .unwrap_err()
+            .to_string()
+            .contains("outside the original source")
+    );
+    assert!(!existing_output.join(".windows-source.lock").exists());
+    source::verify_tree(&lock, &original).unwrap();
+}
+
+#[test]
+#[ignore = "requires LLAMA_CPP_TEST_SOURCE_DIR with the actual pinned source tree"]
+fn real_windows_patch_matches_pinned_tree_without_changing_upstream() {
+    let original =
+        std::env::var_os("LLAMA_CPP_TEST_SOURCE_DIR").expect("set LLAMA_CPP_TEST_SOURCE_DIR");
+    let lock = source::source_lock().unwrap();
+    let patch = source::windows_source_patch().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let copied =
+        source::prepare_windows_source(&lock, &patch, Path::new(&original), out.path()).unwrap();
+    assert_eq!(source::tree_sha256(&copied).unwrap(), patch.tree_sha256);
+    assert_eq!(
+        external::sha256(&copied.join(&patch.file)).unwrap(),
+        patch.patched_sha256
+    );
+    source::verify_tree(&lock, Path::new(&original)).unwrap();
+    assert_eq!(
+        source::prepare_windows_source(&lock, &patch, Path::new(&original), out.path()).unwrap(),
+        copied
+    );
+}
+
 #[test]
 fn compiler_paths_normalize_only_windows_dos_and_unc_namespaces() {
     for (input, expected) in [
