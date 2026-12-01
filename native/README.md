@@ -160,7 +160,9 @@ inference through the single-file loader from an `安装 with spaces` directory.
 For r4, Intel macOS always rebuilds with Metal enabled. The other seven SDKs may
 reuse the successful r3 run; Windows reuse still verifies the UTF-8 source patch.
 
-Metal acceptance requires actual GPU offload on both architectures. Intel uses
+Metal acceptance requires actual GPU offload on both architectures, synchronized
+embeddings matching the CPU reference, and logged Metal compute operators.
+Unsupported operators may still run on CPU; this does not claim full GPU execution. Intel uses
 `macos-15-intel`; the ARM64-only `metal_runner` override defaults to the
 standard hosted `macos-15` label, which passed both models on CPU and Metal.
 A repository-scoped ephemeral Apple GPU runner label may also be used.

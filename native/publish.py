@@ -10,7 +10,7 @@ import tempfile
 
 from fetch import extract
 from runtime import RELEASE, TARGETS, MACOS_DEPLOYMENT_TARGETS, digest, verify, lock_cmake, asset_stem, write_json
-from e2e import MODELS
+from e2e import MODELS, METAL_COMPUTE_OPS
 
 REPO = "zvec-ai/llama-cpp-rs"
 
@@ -45,6 +45,18 @@ def verify_evidence(root, target, variant, manifest_sha):
                 raise RuntimeError(f"Missing/ambiguous exact-archive inference evidence: {target}/{variant}/{kind}/{mode}")
             if mode != "cpu" and not matches[0].get("cosine_similarity", 0) >= 0.999:
                 raise RuntimeError("GPU similarity gate failed")
+            if mode == "metal":
+                compute = matches[0].get("metal_compute")
+                if not isinstance(compute, dict):
+                    raise RuntimeError("Missing Metal compute evidence")
+                operations = compute.get("operations")
+                if (compute.get("diagnostic") != "GGML_METAL_GRAPH_DEBUG=1"
+                        or not isinstance(operations, dict) or not operations
+                        or not set(operations) <= METAL_COMPUTE_OPS
+                        or any(type(count) is not int or count <= 0 for count in operations.values())
+                        or type(compute.get("encoded_compute_nodes")) is not int
+                        or compute["encoded_compute_nodes"] != sum(operations.values())):
+                    raise RuntimeError("Invalid Metal compute evidence")
             if "windows" in target and variant == "cuda":
                 unicode_cpu = matches[0].get("unicode_cpu_backend")
                 if (not isinstance(unicode_cpu, dict)
@@ -98,6 +110,7 @@ def prepare(directory, evidence, packaging_commit, run_url):
         "and tested with checksum-pinned EmbeddingGemma and EmbeddingGemma 2 weights (768 dimensions). "
         "Linux linkage, CPU inference and CUDA tests used glibc 2.28; ABI ceilings are GLIBC 2.28, GLIBCXX 3.4.25, CXXABI 1.3.11. "
         "Metal and both CUDA plugins passed actual offload and CPU/GPU cosine similarity >= 0.999. "
+        "Metal evidence also records encoded compute operators; unsupported operators may run on CPU. "
         "CUDA tests used Linux and Windows Tesla T4 runners. "
         "All three Windows SDKs include the verified ggml-backend-load-utf8-v1 source patch; "
         "the upstream revision and unchanged bindings fingerprint remain pinned.\n\n" + "\n".join(rows) +

@@ -180,12 +180,25 @@ class ContractTests(unittest.TestCase):
                             if "windows" in target and variant == "cuda":
                                 result["unicode_cpu_backend"] = {"path": "C:/安装 with spaces/lib/ggml-cpu.dll",
                                     "dimension": 768, "cosine_similarity": 0.9999}
+                            if mode == "metal":
+                                result["metal_compute"] = {"diagnostic": "GGML_METAL_GRAPH_DEBUG=1",
+                                    "encoded_compute_nodes": 2, "operations": {"ADD": 2}}
                             write_json(output / "result.json", result)
             files, notes = prepare(assets, evidence, "1" * 40, "https://example.test/run")
             self.assertEqual(len(files), 19)
             lock = json.loads((assets / "runtime-lock.json").read_text())
             self.assertEqual(sum(map(len, lock["targets"].values())), 8)
             self.assertEqual(len((assets / "SHA256SUMS").read_text().splitlines()), 18)
+            metal_evidence = evidence / "evidence-x86_64-apple-darwin-metal/embeddinggemma-metal/result.json"
+            metal_record = json.loads(metal_evidence.read_text())
+            for invalid in (None, {},
+                            {"diagnostic": "GGML_METAL_GRAPH_DEBUG=1", "encoded_compute_nodes": 0, "operations": {}},
+                            {"diagnostic": "GGML_METAL_GRAPH_DEBUG=1", "encoded_compute_nodes": 2, "operations": {"CONT": 2}},
+                            {**metal_record["metal_compute"], "encoded_compute_nodes": 3}):
+                write_json(metal_evidence, {**metal_record, "metal_compute": invalid})
+                with self.assertRaisesRegex(RuntimeError, "Metal compute evidence"):
+                    prepare(assets, evidence, "1" * 40, "fixture")
+            write_json(metal_evidence, metal_record)
             unicode_evidence = next((evidence / "gpu-evidence-windows").rglob("result.json"))
             unicode_record = json.loads(unicode_evidence.read_text())
             for invalid in (None, {"path": "C:/ascii/ggml-cpu.dll", "dimension": 768, "cosine_similarity": 1},

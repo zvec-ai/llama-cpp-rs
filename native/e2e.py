@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run a downloaded external-mode consumer against real, pinned GGUF weights."""
 import argparse
+from collections import Counter
 import json
 import math
 import os
@@ -28,6 +29,29 @@ MODELS = {
     ),
 }
 
+# These arithmetic/reduction ops encode Metal compute kernels. Device discovery,
+# model placement, view/noop nodes and copies alone do not prove GPU computation.
+METAL_COMPUTE_OPS = frozenset({
+    "ADD", "ADD1", "SUB", "MUL", "DIV", "SCALE", "MUL_MAT", "MUL_MAT_ID",
+    "RMS_NORM", "NORM", "GROUP_NORM", "L2_NORM", "SOFT_MAX", "FLASH_ATTN_EXT",
+    "ROPE", "UNARY", "GLU", "SUM", "SUM_ROWS", "MEAN",
+})
+
+
+def metal_compute_evidence(stderr):
+    # This diagnostic is emitted inside ggml_metal_op_encode_impl only after
+    # checking device support and GGML_TENSOR_FLAG_COMPUTE. infer() calls this
+    # after the probe succeeds and retrieves its synchronized embedding.
+    nodes = re.finditer(
+        r"^ggml_metal_op_encode_impl: node\[\s*\d+\] -\s+([A-Z0-9_]+)\s+([^\n]*)$",
+        stderr, re.MULTILINE)
+    counts = Counter(match[1] for match in nodes
+                     if match[1] in METAL_COMPUTE_OPS and "(noop)" not in match[2])
+    if not counts:
+        raise RuntimeError("Metal test did not encode any verified compute operation")
+    return {"diagnostic": "GGML_METAL_GRAPH_DEBUG=1",
+            "encoded_compute_nodes": sum(counts.values()), "operations": dict(sorted(counts.items()))}
+
 
 def model_file(cache, kind="embeddinggemma"):
     name, expected, url = MODELS[kind]
@@ -51,6 +75,10 @@ def model_file(cache, kind="embeddinggemma"):
 
 def infer(probe, bundle, model, mode, logs):
     env = os.environ.copy()
+    if mode == "metal":
+        # Log real encoded graph nodes without changing scheduling or enabling
+        # expensive GPU capture. Unsupported ops may still run on the CPU.
+        env["GGML_METAL_GRAPH_DEBUG"] = "1"
     if os.name == "nt":
         env["PATH"] = str(bundle / "lib") + os.pathsep + env["PATH"]
         if mode == "cpu-file":
@@ -80,6 +108,8 @@ def infer(probe, bundle, model, mode, logs):
         raise RuntimeError("CPU test unexpectedly offloaded layers")
     if not cpu_only and not offloaded:
         raise RuntimeError("GPU selection without actual layer offload is not sufficient")
+    if mode == "metal":
+        output["metal_compute"] = metal_compute_evidence(result.stderr)
     if mode.startswith("cuda"):
         paths = re.findall(r"loaded CUDA backend from ([^\n]+)", result.stderr)
         normalized = [path.replace("\\", "/").lower() for path in paths]
@@ -139,6 +169,8 @@ def main():
         if cosine < 0.999:
             raise RuntimeError(f"CPU/GPU embedding disagreement: cosine={cosine}")
         evidence["cosine_similarity"] = cosine
+        if args.mode == "metal":
+            evidence["metal_compute"] = gpu["metal_compute"]
     (args.logs / "result.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(evidence), flush=True)
 
