@@ -51,7 +51,7 @@ class ContractTests(unittest.TestCase):
 
     def test_macos_build_overrides_newer_host_sdk_defaults(self):
         for target, minimum in MACOS_DEPLOYMENT_TARGETS.items():
-            variant = "metal" if target.startswith("aarch64") else "cpu"
+            variant = "metal"
             with self.subTest(target=target), tempfile.TemporaryDirectory() as temp, \
                     patch.dict(os.environ, {"MACOSX_DEPLOYMENT_TARGET": "26.0", "CMAKE_OSX_DEPLOYMENT_TARGET": "26.0", "GGML_METAL_EMBED_LIBRARY": "OFF"}), \
                     patch("runtime.cargo_build", side_effect=RuntimeError("stop before compilation")) as build:
@@ -60,26 +60,27 @@ class ContractTests(unittest.TestCase):
                 env = build.call_args.args[2]
                 self.assertEqual(env["MACOSX_DEPLOYMENT_TARGET"], minimum)
                 self.assertEqual(env["CMAKE_OSX_DEPLOYMENT_TARGET"], minimum)
-                if variant == "metal":
-                    self.assertEqual(env["GGML_METAL_EMBED_LIBRARY"], "ON")
+                self.assertEqual(env["GGML_METAL"], "ON")
+                self.assertEqual(env["GGML_METAL_EMBED_LIBRARY"], "ON")
+                self.assertEqual(build.call_args.kwargs["features"], ["common", "metal"])
 
     def test_macos_cache_rejects_stale_or_inconsistent_deployment_targets(self):
         lock = json.loads((ROOT / "native/contracts/fixtures/runtime-lock.json").read_text())
         for target, minimum in MACOS_DEPLOYMENT_TARGETS.items():
-            variant = "metal" if target.startswith("aarch64") else "cpu"
+            variant = "metal"
             cache = lock["targets"][target][variant]["cmake"]
             audit_cache(cache, target, variant=variant, macos_baseline=True)
             for field, value in [("CMAKE_OSX_DEPLOYMENT_TARGET", ""),
                                  ("CMAKE_OSX_DEPLOYMENT_TARGET", "15.5"),
+                                 ("GGML_CPU", "OFF"), ("GGML_METAL", "OFF"),
                                  ("CMAKE_CXX_FLAGS", cache["CMAKE_CXX_FLAGS"].replace(minimum, "15.5"))]:
                 with self.subTest(target=target, field=field, value=value):
                     changed = {**cache, field: value}
                     with self.assertRaisesRegex(RuntimeError, "Build contract mismatch"):
                         audit_cache(changed, target, variant=variant, macos_baseline=True)
-            if variant == "metal":
-                with self.assertRaisesRegex(RuntimeError, "GGML_METAL_EMBED_LIBRARY"):
-                    audit_cache({**cache, "GGML_METAL_EMBED_LIBRARY": "OFF"}, target,
-                                variant=variant, macos_baseline=True)
+            with self.assertRaisesRegex(RuntimeError, "GGML_METAL_EMBED_LIBRARY"):
+                audit_cache({**cache, "GGML_METAL_EMBED_LIBRARY": "OFF"}, target,
+                            variant=variant, macos_baseline=True)
 
     def fixture_bundle(self, root, target, variant):
         entry = json.loads((ROOT / "native/contracts/fixtures/runtime-lock.json").read_text())["targets"][target][variant]
@@ -109,7 +110,8 @@ class ContractTests(unittest.TestCase):
 
     def test_manual_fetch_selects_explicit_variant_and_pinned_release(self):
         for target, variant in [("x86_64-unknown-linux-gnu", "cpu"),
-                                ("x86_64-unknown-linux-gnu", "cuda"), ("aarch64-apple-darwin", "metal")]:
+                                ("x86_64-unknown-linux-gnu", "cuda"), ("aarch64-apple-darwin", "metal"),
+                                ("x86_64-apple-darwin", "metal")]:
             with self.subTest(target=target, variant=variant), tempfile.TemporaryDirectory() as temp:
                 command = ["fetch.py", "--target", target, "--variant", variant, "--sha256", "a" * 64,
                            "--lock", str(ROOT / "native/contracts/fixtures/runtime-lock.json"),
@@ -123,8 +125,9 @@ class ContractTests(unittest.TestCase):
 
     def test_all_eight_variants_and_no_cuda_tool_probe_for_cpu(self):
         self.assertEqual(sum(map(len, TARGETS.values())), 8)
-        with self.assertRaises(RuntimeError):
-            sdk_features("aarch64-apple-darwin", "cpu")
+        for target in MACOS_DEPLOYMENT_TARGETS:
+            with self.assertRaises(RuntimeError):
+                sdk_features(target, "cpu")
         for target, variants in TARGETS.items():
             if "cpu" not in variants:
                 continue
@@ -269,7 +272,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(ARCH13, "75-real;80-real;86-real;89-real;90-real;90-virtual")
         self.assertEqual(ARCH12, "50-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-real")
         lock = json.loads((ROOT / "native/contracts/fixtures/runtime-lock.json").read_text())
-        self.assertEqual(RELEASE, "zvec-0.1.162-r3")
+        self.assertEqual(RELEASE, "zvec-0.1.162-r4")
         for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
             self.assertEqual(lock["targets"][target]["cuda"]["cmake"]["CMAKE_CUDA_ARCHITECTURES"], ARCH13)
 

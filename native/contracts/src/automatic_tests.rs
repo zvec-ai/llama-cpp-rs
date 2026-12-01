@@ -54,6 +54,49 @@ fn unified_release_selects_all_eight_variants_without_gpu_probing() {
 }
 
 #[test]
+fn macos_selects_cpu_plus_metal_on_both_architectures() {
+    let lock = default_fixture().unwrap();
+    for (target, minimum) in [
+        ("aarch64-apple-darwin", "14.5"),
+        ("x86_64-apple-darwin", "14.0"),
+    ] {
+        let (variant, bundle) =
+            automatic::select_runtime(&lock, target, &mac_features(), &variables(&[])).unwrap();
+        assert_eq!(variant, "metal");
+        assert_eq!(bundle.cmake["GGML_CPU"], "ON");
+        assert_eq!(bundle.cmake["GGML_METAL"], "ON");
+        assert_eq!(bundle.cmake["GGML_METAL_EMBED_LIBRARY"], "ON");
+        assert_eq!(bundle.cmake["MACOSX_DEPLOYMENT_TARGET"], minimum);
+        assert!(automatic::select_runtime(
+            &lock,
+            target,
+            &mac_features(),
+            &variables(&[("GGML_CPU", "ON"), ("GGML_METAL", "ON")])
+        )
+        .is_some());
+        for override_ in [("GGML_CPU", "OFF"), ("GGML_METAL", "OFF")] {
+            assert!(automatic::select_runtime(
+                &lock,
+                target,
+                &mac_features(),
+                &variables(&[override_])
+            )
+            .is_none());
+        }
+        // A direct sys consumer without the Metal feature cannot silently
+        // receive a bundle whose native feature set differs from its request.
+        assert!(automatic::select_runtime(
+            &lock,
+            target,
+            &BTreeSet::from(["common".into()]),
+            &variables(&[])
+        )
+        .is_none());
+        check_archive_cache(target, &lock.release, json!(["common", "metal"]));
+    }
+}
+
+#[test]
 fn published_lock_never_reuses_old_abi() {
     let lock = automatic::runtime_lock().unwrap();
     assert!(lock.release.contains(super::external::CRATE_VERSION));

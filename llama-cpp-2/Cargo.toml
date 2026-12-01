@@ -56,7 +56,7 @@ llguidance = ["dep:llguidance", "dep:toktrie"]
 dynamic-backends = ["llama-cpp-sys-2/dynamic-backends"]
 
 
-[target.'cfg(all(target_os = "macos", any(target_arch = "aarch64", target_arch = "arm64")))'.dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
 llama-cpp-sys-2 = { path = "../llama-cpp-sys-2", version = "0.1.162", features = [
     "metal",
 ] }

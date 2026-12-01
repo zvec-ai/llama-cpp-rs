@@ -14,18 +14,19 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE_VERSION = "0.1.162"
-RELEASE = "zvec-0.1.162-r3"
+RELEASE = "zvec-0.1.162-r4"
 MACOS_DEPLOYMENT_TARGETS = {"aarch64-apple-darwin": "14.5", "x86_64-apple-darwin": "14.0"}
 LINUX_ABI = {"GLIBC": "2.28", "GLIBCXX": "3.4.25", "CXXABI": "1.3.11"}
 SOURCE_LOCK = json.loads((ROOT / "llama-cpp-sys-2/build_support/source-lock.json").read_text(encoding="utf-8"))
 REVISION = SOURCE_LOCK["revision"]
 WINDOWS_SOURCE_PATCH = ROOT / "llama-cpp-sys-2/build_support/windows-source-patch.json"
-LEGACY_RELEASES = ("zvec-0.1.162-r1", "zvec-0.1.162-cpu-r1", "zvec-0.1.162-r2")
+UNPATCHED_RELEASES = ("zvec-0.1.162-r1", "zvec-0.1.162-cpu-r1", "zvec-0.1.162-r2")
+LEGACY_RELEASES = (*UNPATCHED_RELEASES, "zvec-0.1.162-r3")
 ARCH13 = "75-real;80-real;86-real;89-real;90-real;90-virtual"
 ARCH12 = "50-virtual;61-virtual;70-virtual;75-virtual;80-virtual;86-real"
 TARGETS = {
     "aarch64-apple-darwin": {"metal": ["common", "metal"]},
-    "x86_64-apple-darwin": {"cpu": ["common"]},
+    "x86_64-apple-darwin": {"metal": ["common", "metal"]},
     "aarch64-unknown-linux-gnu": {"cpu": ["common"]},
     "x86_64-unknown-linux-gnu": {"cpu": ["common"], "cuda": ["common", "cuda", "dynamic-backends", "dynamic-link"]},
     "x86_64-pc-windows-msvc": {"cpu": ["common"], "cuda": ["common", "cuda", "dynamic-backends", "dynamic-link"]},
@@ -409,7 +410,7 @@ def verify(output, allow_legacy=False):
             or manifest["llama_cpp_revision"] != REVISION
             or manifest["release"] not in ((RELEASE, *LEGACY_RELEASES) if allow_legacy else (RELEASE,))):
         raise RuntimeError("Wrong release/ABI")
-    verify_source_identity(manifest, manifest["target"], require_windows_patch=manifest["release"] not in LEGACY_RELEASES)
+    verify_source_identity(manifest, manifest["target"], require_windows_patch=manifest["release"] not in UNPATCHED_RELEASES)
     variant = sdk_variant(manifest["features"])
     if not allow_legacy and manifest.get("variant") != variant:
         raise RuntimeError("Missing or inconsistent SDK variant")
