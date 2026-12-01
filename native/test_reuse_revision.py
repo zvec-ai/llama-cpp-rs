@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from reuse import repack
-from runtime import RELEASE, digest, package, verify
+from runtime import RELEASE, digest, package, verify, source_identity
 import test_runtime
 
 
@@ -50,8 +50,10 @@ class ReuseRevisionTests(unittest.TestCase):
             with tarfile.open(archive, "r:gz") as packed:
                 self.assertEqual(json.load(packed.extractfile("manifest.json"))["release"],
                                  release)
-            converted = repack(archive, root / "r3", self.target, self.variant, "2" * 40,
+            converted = repack(archive, root / "current", self.target, self.variant, "2" * 40,
                                {"run": "https://example.test/legacy-run", "artifact_id": 2}, "3" * 40)
+            if "windows" in self.target:
+                self.assertEqual(converted["source_patch"], source_identity(self.target)["source_patch"])
             self.assertEqual(converted["release"], RELEASE)
             self.assertNotEqual(converted["release"], first["release"])
             self.assertEqual(converted["source_commit"], original["source_commit"])
@@ -62,9 +64,17 @@ class ReuseRevisionTests(unittest.TestCase):
             self.assertEqual(converted["provenance"]["archive_sha256"], digest(archive))
 
     def test_legacy_non_windows_reuse_preserves_payload_and_provenance(self):
-        for release in ("zvec-0.1.162-r1", "zvec-0.1.162-r2"):
+        for release in ("zvec-0.1.162-r1", "zvec-0.1.162-r2", "zvec-0.1.162-r3"):
             with self.subTest(release=release):
                 self.check_legacy_repack(release)
+
+    def test_r3_windows_reuse_retains_verified_unicode_patch(self):
+        for target, variant in (("x86_64-pc-windows-msvc", "cpu"),
+                                ("x86_64-pc-windows-msvc", "cuda"),
+                                ("aarch64-pc-windows-msvc", "cpu")):
+            with self.subTest(target=target, variant=variant):
+                self.target, self.variant = target, variant
+                self.check_legacy_repack("zvec-0.1.162-r3")
 
     def test_repacked_artifact_must_match_workflow_packaging_commit(self):
         with tempfile.TemporaryDirectory() as temporary:

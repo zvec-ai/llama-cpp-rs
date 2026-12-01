@@ -14,6 +14,13 @@ is not part of that production baseline and is not included.
 
 ## Upgrade state
 
+Revision r4 restores the Intel macOS SDK to CPU + Metal, with the same explicit
+`metal` Cargo feature used on ARM64. Its deployment target remains macOS 14.0.
+The Intel SDK is rebuilt; the other seven SDKs can reuse r3 payloads with their
+original build provenance. Both CPU inference and actual Metal offload must pass
+for both embedding models on the Intel runner before publication. The published
+runtime index below remains pinned to r3 until r4 passes its release checks.
+
 [zvec-0.1.162-r3](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r3)
 was published on 2026-11-29 with all eight SDK configurations and 19 assets.
 [The release workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46213066266)
@@ -80,11 +87,12 @@ regeneration. Consumer builds use upstream's already generated bindings.
 
 ## Platforms and compatibility
 
-One matrix builds eight explicit target/variant combinations: CPU on macOS x64,
-Linux x64/ARM64 and Windows x64/ARM64; CPU+Metal on macOS ARM64; CPU+CUDA on
+One matrix builds eight explicit target/variant combinations: CPU on
+Linux x64/ARM64 and Windows x64/ARM64; CPU+Metal on macOS x64/ARM64; CPU+CUDA on
 Linux x64 and Windows x64. Vulkan/custom features retain source-build support.
 Each archive is named `llama-cpp-runtime-<release>-<target>-<cpu|metal|cuda>.tar.gz`,
-with a matching `.manifest.json`. macOS Intel CPU explicitly disables Metal.
+with a matching `.manifest.json`. Both macOS SDKs support CPU execution and
+explicit Metal offload; r4 restores Intel Metal support removed in r1–r3.
 The published r3 macOS SDK deployment targets are 14.5 for ARM64 and 14.0 for
 x64; r1 targeted 15.5 on ARM64. Actual macOS 14.5 execution remains unverified.
 An explicit different `MACOSX_DEPLOYMENT_TARGET` selects a source build in
@@ -149,8 +157,11 @@ fix through repackaging. Non-Windows SDKs retain unchanged r2 payloads, includin
 its verified macOS deployment targets. Successive repacks preserve the complete
 provenance chain. Windows CUDA release evidence additionally requires real CPU
 inference through the single-file loader from an `安装 with spaces` directory.
+For r4, Intel macOS always rebuilds with Metal enabled. The other seven SDKs may
+reuse the successful r3 run; Windows reuse still verifies the UTF-8 source patch.
 
-Metal acceptance requires actual GPU offload. `metal_runner` defaults to the
+Metal acceptance requires actual GPU offload on both architectures. Intel uses
+`macos-15-intel`; the ARM64-only `metal_runner` override defaults to the
 standard hosted `macos-15` label, which passed both models on CPU and Metal.
 A repository-scoped ephemeral Apple GPU runner label may also be used.
 Such runners need Python 3.12,
