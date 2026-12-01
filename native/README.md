@@ -14,29 +14,31 @@ is not part of that production baseline and is not included.
 
 ## Upgrade state
 
-Revision r4 restores the Intel macOS SDK to CPU + Metal, with the same explicit
-`metal` Cargo feature used on ARM64. Its deployment target remains macOS 14.0.
-The Intel SDK is rebuilt; the other seven SDKs can reuse r3 payloads with their
-original build provenance. Both CPU inference and actual Metal offload must pass
-for both embedding models on the Intel runner before publication. The published
-runtime index below remains pinned to r3 until r4 passes its release checks.
-
-[zvec-0.1.162-r3](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r3)
-was published on 2026-11-29 with all eight SDK configurations and 19 assets.
-[The release workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46213066266)
+[zvec-0.1.162-r4](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r4)
+was published on 2026-12-01 with all eight SDK configurations and 19 assets.
+[The release workflow](https://github.com/zvec-ai/llama-cpp-rs/actions/runs/46561304526)
 passed all 20 jobs, including every SDK/GPU gate, anonymous asset verification
-and all eight public consumer checks. Consumer commit
-`848f6314d0700119f25f34726fa509426df0d1dd`
-imports the byte-identical published `runtime-lock.json`, pinning every archive
-and manifest digest. `auto` downloads a matching SDK; `prebuilt` requires one.
+and all eight cold-cache/offline public consumer checks. The checked-in
+`runtime-lock.json` is byte-identical to the public asset (SHA256
+`7d7bdce5c921cff97105cbc9fc7aea259e00eb687dd32ef6ac201310f722a2b6`).
+`auto` downloads a matching SDK; `prebuilt` requires one.
 
-All three Windows SDKs were rebuilt at
-`5e962f45c42a05f5f7456cd57c9de62f75fe55d8` with the pinned UTF-8 path fix.
-The Windows CUDA SDK passed both models through single-file CPU-plugin loading
-from an `安装 with spaces` directory, plus CUDA 12/13 GPU acceptance. The five
-other SDKs retain r2's exact native payloads and their original build provenance.
-The original upstream source cache and previously published release assets
-remain unchanged.
+The rebuilt Intel SDK restores CPU + Metal with the same explicit `metal` Cargo
+feature used on ARM64. Its deployment target remains macOS 14.0. Both pinned
+embedding models passed CPU and Metal inference on `macos-15-intel` (macOS
+15.7.9, Apple Paravirtual Common2 GPU), with cosine similarities 0.9996959922
+and 0.9999325566 and 266/317 encoded Metal compute nodes. Unsupported operators
+run on CPU; these checks do not claim full GPU execution. All 175 native archive
+objects and the independently linked consumer were audited at macOS 14.0.
+Execution on macOS 14.0 itself has not been tested.
+
+The other seven SDKs retain byte-identical native payloads from
+[zvec-0.1.162-r3](https://github.com/zvec-ai/llama-cpp-rs/releases/tag/zvec-0.1.162-r3),
+including their original build provenance, CUDA architectures, platform baselines
+and Windows UTF-8 backend path fix. The repackaged archives passed new CPU,
+Metal and Linux/Windows CUDA 12/13 acceptance checks. Windows CUDA also passed
+single-file CPU-plugin loading from an `安装 with spaces` directory.
+Previously published release assets remain unchanged.
 
 Both macOS SDKs retain r2's explicit Rust, C/C++, Objective-C and assembly
 deployment targets: ARM64 14.5 and Intel 14.0. Every Mach-O archive member and
@@ -93,7 +95,7 @@ Linux x64 and Windows x64. Vulkan/custom features retain source-build support.
 Each archive is named `llama-cpp-runtime-<release>-<target>-<cpu|metal|cuda>.tar.gz`,
 with a matching `.manifest.json`. Both macOS SDKs support CPU execution and
 explicit Metal offload; r4 restores Intel Metal support removed in r1–r3.
-The published r3 macOS SDK deployment targets are 14.5 for ARM64 and 14.0 for
+The published r4 macOS SDK deployment targets are 14.5 for ARM64 and 14.0 for
 x64; r1 targeted 15.5 on ARM64. Actual macOS 14.5 execution remains unverified.
 An explicit different `MACOSX_DEPLOYMENT_TARGET` selects a source build in
 `auto` mode and is rejected in `prebuilt` mode.
